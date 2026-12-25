@@ -1,0 +1,34 @@
+<img src="assets/icon.png" width="76" alt="RTX Video Player">
+
+# RTX Video Player
+
+**English** · [Русский](README.ru.md) · [0.10.0](CHANGELOG.md) · [Boosty](https://boosty.to/shalfey_predskazatel)
+
+Play local videos and supported links in one window. Watch the original video or enable RTX processing.
+
+**Windows 10 / 11 x64** &nbsp; [Setup EXE](https://github.com/Shalfey-Predskazatel/RTX-Video-Player/releases/download/v0.10.0/RTX-Video-Player-0.10.0-Setup-win-x64.exe) · [Portable ZIP](https://github.com/Shalfey-Predskazatel/RTX-Video-Player/releases/download/v0.10.0/RTX-Video-Player-0.10.0-Portable-win-x64.zip) · [SHA-256](SHA256SUMS.txt)
+
+![RTX Video Player](assets/player.webp)
+
+Press **Ctrl + O** or drop a file into the window. Use **Ctrl + L** for supported links. Choose an audio track, subtitles, speed and zoom. Pre-process local files for buffered viewing. Quality options, episode lists and tracks vary by source.
+
+## Installation
+
+Run Setup or extract the entire ZIP to a writable folder and open **RTX Video Player.exe**. Application runtimes are included. RTX effects require a compatible NVIDIA GPU and driver. For HDR display output, enable HDR in Windows on a compatible display.
+
+| Light theme | Setup |
+|---|---|
+| ![Light](assets/player-light.webp) | ![Setup](assets/setup-player.webp) |
+
+## Build from source
+
+Use PowerShell 7 in a Visual Studio C++ x64 developer environment with Rust MSVC and Node.js 24. To package the app, add `-RuntimeRoot` pointing to an extracted portable copy of this application.
+
+```powershell
+Set-Location Source/Rust
+./Build-Release.ps1
+```
+
+The [native bridges](Source/Native/) require the corresponding NVIDIA SDKs. See [third-party notices](THIRD-PARTY.md). · [MIT](LICENSE)
+
+[Shalfey-Predskazatel](https://boosty.to/shalfey_predskazatel)

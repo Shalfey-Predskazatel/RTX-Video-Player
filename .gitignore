@@ -1,0 +1,10 @@
+node_modules/
+target/
+gen/
+outputs/
+Source/Rust/ui/
+Source/Rust/player/ui/player.js
+*.pdb
+*.log
+*.tmp
+.env*
