@@ -8,9 +8,11 @@ Play local videos and supported links in one window. Watch the original video or
 
 **Windows 10 / 11 x64** &nbsp; [Setup EXE](https://github.com/Shalfey-Predskazatel/RTX-Video-Player/releases/download/v0.10.0/RTX-Video-Player-0.10.0-Setup-win-x64.exe) · [Portable ZIP](https://github.com/Shalfey-Predskazatel/RTX-Video-Player/releases/download/v0.10.0/RTX-Video-Player-0.10.0-Portable-win-x64.zip) · [SHA-256](SHA256SUMS.txt)
 
-![RTX Video Player](assets/player.webp)
+![RTX Video Player](assets/player-en.webp)
 
 Press **Ctrl + O** or drop a file into the window. Use **Ctrl + L** for supported links. Choose an audio track, subtitles, speed and zoom. Pre-process local files for buffered viewing. Quality options, episode lists and tracks vary by source.
+
+Click **EN** in the top bar to switch to English. Click **RU** to return to Russian. The player remembers your choice.
 
 ## Installation
 
@@ -18,7 +20,7 @@ Run Setup or extract the entire ZIP to a writable folder and open **RTX Video Pl
 
 | Light theme | Setup |
 |---|---|
-| ![Light](assets/player-light.webp) | ![Setup](assets/setup-player.webp) |
+| ![Light theme](assets/player-light-en.webp) | ![Setup](assets/setup-player-en.webp) |
 
 ## Build from source
 

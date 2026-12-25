@@ -26,7 +26,7 @@ try{
    Invoke-ReleaseTool npm.cmd $npmArgs
   }
   Invoke-ReleaseTool npm.cmd @('run','build')
-  if('player' -eq 'screen'){Invoke-ReleaseTool node @('--test','test/*.test.js')}
+  Invoke-ReleaseTool node @('--test','test/*.test.js')
  }finally{Pop-Location}
  Invoke-ReleaseTool cargo (@('build','--manifest-path','player/Cargo.toml')+$flags)
  Invoke-ReleaseTool cargo (@('test','--manifest-path','player/Cargo.toml')+$flags)

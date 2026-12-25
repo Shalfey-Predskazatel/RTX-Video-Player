@@ -781,7 +781,7 @@ if let Some(mode @ ("skip"|"all"|"nrseek"))=std::env::args().nth(3).as_deref(){
     std::thread::sleep(std::time::Duration::from_secs(3));
     direct::SKIP_REPEATS.store(mode!="all",std::sync::atomic::Ordering::Relaxed);
     if mode=="nrseek" {let _=w.eval("document.querySelectorAll('.row[role=switch]')[3].click()");std::thread::sleep(std::time::Duration::from_secs(5));let _=w.eval("document.querySelector('.play').click()");std::thread::sleep(std::time::Duration::from_secs(1));let _=w.eval("document.querySelector('.play').click()");}
-    let _=w.eval("const v=document.querySelector('input[aria-label=Позиция]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(v,'29');v.dispatchEvent(new Event('input',{bubbles:true}));v.dispatchEvent(new KeyboardEvent('keyup',{code:'ArrowRight',bubbles:true}))");
+    let _=w.eval("const v=document.querySelector('input[data-seek]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(v,'29');v.dispatchEvent(new Event('input',{bubbles:true}));v.dispatchEvent(new KeyboardEvent('keyup',{code:'ArrowRight',bubbles:true}))");
     std::thread::sleep(std::time::Duration::from_secs(9));
 }
 if std::env::args().nth(3).as_deref()==Some("features"){

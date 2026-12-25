@@ -9,8 +9,8 @@ header,.name,.transport,.mix,.mode,.times,button,.brand,.poster{display:flex;ali
 header{margin:12px 14px 0;padding:10px 12px;gap:7px;backdrop-filter:url(#pv-bar-lens)}
 header>*:not(button){pointer-events:none}
 header b{font-size:17px;letter-spacing:-.4px}
-.shell header .pv-boosty {width:auto; padding:0 13px;gap:6px; font-size:14px; font-weight:650; border-radius:15px}
-.shell header .pv-boosty svg {color:#f47450; width:16px; height:16px;}
+.shell header .pv-boosty {width:auto; height:36px; padding:0 13px;gap:6px; font-size:14px; font-weight:650; border-radius:15px}
+.pv-boosty .pv-boosty-logo {display:block; flex:none; width:22px; height:27px; margin-inline:-3px; object-fit:contain; pointer-events:none}
 @media(max-width:815px){.shell header .pv-boosty{width:36px;padding:0}.shell header .pv-boosty span{display:none}.shell header {gap:5px}}
 header small{display:block;font-size:10px;letter-spacing:2.5px;font-weight:650}
 header span,.name>div:nth-child(2),.mode button,.mix input{flex:1;min-width:0}
@@ -165,6 +165,8 @@ aside section{flex:none}
 .cinema .stats{grid-template-columns:repeat(6,minmax(0,1fr));max-width:800px;margin:4px auto}
 .shell button:active:not(:disabled){transform:scale(.97)}
 .shell header button:nth-last-child(3){margin-left:10px}
+.shell header .ui-language{width:36px;height:36px;flex:none;padding:0;font:650 12px Plex,system-ui;letter-spacing:.03em}
+@media(max-width:790px){.shell header .ui-language{width:32px;height:32px}}
 .shell header button:last-child{color:#f19bbb}
 [data-theme=light] .shell header button:last-child{color:#a9154b}
 [data-theme=light] .stage:not(.playing){background:linear-gradient(140deg,#fff,#eee2fa);color:var(--ink)}

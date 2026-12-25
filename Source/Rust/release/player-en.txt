@@ -1,5 +1,7 @@
 RTX Video Player 0.10.0
 
+Click EN in the top bar to switch to English. Click RU to return to Russian. The player remembers your choice.
+
 Run RTX Video Player.exe. Press Ctrl+O or drop a file onto the window. Ctrl+L opens a link. Internet playback needs a network connection. Quality options, audio tracks and subtitles depend on the source.
 
 Choose original playback or enable RTX effects. The player handles preprocessing on its own. It stores its buffer on the system drive and includes a cleanup control.

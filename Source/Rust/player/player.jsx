@@ -1,7 +1,8 @@
+import { tr, localize, isEnglish, useUiLanguage } from "../frontend/src/lib/i18n.js";
 import {useGlass} from '../frontend/src/lib/glass.js'
 import React,{useEffect,useState,useRef} from 'react';
 import {createRoot} from 'react-dom/client';
-import {Heart,ClipboardPaste,ListVideo,Play,Pause,Rewind,FastForward,FolderOpen,Maximize,Volume2,VolumeX,Subtitles,AudioLines,Film,Layers,Scan,Sun,Moon,Sparkles,Minus,X,MonitorPlay,SlidersHorizontal,ChevronDown} from 'lucide-react';
+import {ClipboardPaste,ListVideo,Play,Pause,Rewind,FastForward,FolderOpen,Maximize,Volume2,VolumeX,Subtitles,AudioLines,Film,Layers,Scan,Sun,Moon,Sparkles,Minus,X,MonitorPlay,SlidersHorizontal,ChevronDown} from 'lucide-react';
 const {core:{invoke},window:{getCurrentWindow}}=window.__TAURI__;
 const win=getCurrentWindow();
 const cmd=(action,value='',settings=null)=>invoke('control',{action,value:String(value),settings});
@@ -17,6 +18,14 @@ function Choice({label,k,items,settings,set}){
 const keys=[['Ctrl + O','Открыть файл'],['Ctrl + L','Открыть ссылку'],['Пробел','Пауза / продолжить'],['← / →','Перемотать 10 с'],['↑ / ↓','Громкость ±5%'],['M','Отключить звук'],['F','Полный экран'],['C','Вписать / заполнить'],['Z','Масштаб'],['X','Авто под экран'],['+ / −','Масштаб ±10%'],['0','Вписать целиком'],['A','Аудиодорожка'],['S','Субтитры'],['V','Скорость'],['I','Статистика'],['B','Подсветка'],['R','Эффекты RTX'],['F1','Горячие клавиши'],['Esc','Закрыть список / выйти']]
 const speeds=[.5,.75,1,1.25,1.5,1.75,2].map(x=>[x,x+'×'])
 function App(){
+const [language, setLanguage] = useState(() => localStorage.uiLanguage === "en" ? "en" : "ru");
+useUiLanguage(language);
+function toggleLanguage(){
+ const next = language === "en" ? "ru" : "en";
+ setLanguage(next);
+ if (!testing.current) localStorage.uiLanguage = next;
+ if (panel && !panel.link && !panel.exit) menu(null);
+}
 useGlass(true,'.shell button,.shell header,.shell .deck,.shell aside section,.shell .metrics')
 const [panel,panelSet]=useState(null),[stats,stat]=useState(false),[glow,light]=useState(localStorage.ambient==='true'),[sound,bell]=useState(localStorage.sounds!=='false')
 const transitioning=useRef(false),hoverAt=useRef(0),request=useRef(0)
@@ -24,20 +33,20 @@ function menu(next){request.current++;panelSet(next)}
 function cue(type){if(sound&&!testing.current)cmd('cue',type).catch(()=>{})}
 useEffect(()=>{if(!testing.current)localStorage.ambient=glow},[glow])
 useEffect(()=>{localStorage.sounds=sound},[sound])
-function speed(){menu({title:'Скорость',items:speeds,value:+m.speed||1,choose:v=>execute('speed',v)})}
+function speed(){menu({title:tr("Скорость"),items:speeds,value:+m.speed||1,choose:v=>execute('speed',v)})}
 async function tracks(k){
- const a=k==='aid',title=a?'Аудиодорожка':'Субтитры'
+ const a=k==='aid',title=a?tr("Аудиодорожка"):tr("Субтитры")
  menu({title,items:[],loading:true});const id=request.current
  try{const list=await cmd('tracks');if(request.current!==id)return
  const items=list.filter(t=>t.kind===(a?'audio':'sub')).map(t=>[t.id,[t.id,t.lang?.toUpperCase(),/[?&]|https?:|\.m3u8/i.test(t.title)?null:t.title,t.codec?.toUpperCase()].filter(Boolean).join(' · ')])
  const remote=a?net?.audioList:net?.subList
  const extra=(remote||[]).filter(t=>!list.some(l=>l.kind===(a?'audio':'sub')&&l.title===t.name))
  extra.forEach((t,i)=>items.push(['remote'+i,t.name]))
- if(!a&&items.length)items.unshift(['no','Отключить субтитры'])
+ if(!a&&items.length)items.unshift(['no',tr("Отключить субтитры")])
  menu({title,items,value:(a?m.audio:m.sub)||'no',choose:v=>String(v).startsWith('remote')?execute(a?'online_voice':'online_sub',JSON.stringify(extra[+v.slice(6)])):execute(k,v)})
  }catch(e){menu(null);error(String(e))}
 }
-function help(){menu({title:'Горячие клавиши',help:true})}
+function help(){menu({title:tr("Горячие клавиши"),help:true})}
 const [dark,theme]=useState(localStorage.theme!=='light'),[m,show]=useState(null),[err,error]=useState(''),[drag,seek]=useState(null),[prefs,update]=useState(()=>({...defaults,...(()=>{try{return JSON.parse(localStorage.playerFx||'{}')}catch{return {}}})()})),[expanded,more]=useState(false);
 const opened=useRef(false),testing=useRef(false),viewport=useRef(null),[full,fullscreen]=useState(false);
 const [cover,setCover]=useState(false)
@@ -49,11 +58,11 @@ function applyZoom(n,fill=false){
 }
 function toggleFit(){applyZoom(100,!cover)}
 function autoScreen(){applyZoom(100,true);if(!full)wide()}
-function zoomMenu(){menu({title:'Масштаб',zoom:true})}
+function zoomMenu(){menu({title:tr("Масштаб"),zoom:true})}
 const [net,setNet]=useState(null),[busyNet,busyLink]=useState(false),[link,setLink]=useState(''),[closing,closeAsk]=useState(false),[files,count]=useState(0),[cleaning,clean]=useState(false)
 const [recovering,recover]=useState(null),lastStream=useRef(null),watchSeek=useRef(null),pending=useRef(null),seq=useRef(0),netSeq=useRef(0),cache=m?.cache
 const refreshFiles=()=>cmd('cache_count').then(n=>count(n||0)).catch(e=>error(String(e)))
-useEffect(()=>{refreshFiles();const ask=()=>{closeAsk(true);menu({title:'Буфер перед выходом',exit:true})}
+useEffect(()=>{refreshFiles();const ask=()=>{closeAsk(true);menu({title:tr("Буфер перед выходом"),exit:true})}
 window.addEventListener('buffer-close',ask);return()=>window.removeEventListener('buffer-close',ask)},[])
 async function purge(mode){
  clean(true);error('')
@@ -62,11 +71,11 @@ async function purge(mode){
 async function pasteLink(){
  try{
  const value=(await navigator.clipboard.readText()).trim()
- if(!/^https?:\/\//i.test(value)||/\s/.test(value))throw Error('В буфере нет ссылки на видео')
+ if(!/^https?:\/\//i.test(value)||/\s/.test(value))throw Error(tr("В буфере нет ссылки на видео"))
  new URL(value);setLink(value);error('')
- }catch(e){error(e?.message==='В буфере нет ссылки на видео'?e.message:'Вставьте ссылку в поле с помощью Ctrl + V')}
+ }catch(e){error(e?.message===tr("В буфере нет ссылки на видео")?e.message:tr("Вставьте ссылку в поле с помощью Ctrl + V"))}
 }
-function linkPanel(){menu({title:'Открыть ссылку',link:true})}
+function linkPanel(){menu({title:tr("Открыть ссылку"),link:true})}
 async function selectVoice(name){
  const choices=net.choices.voice
  const pick={...net.picks,voice:name};delete pick.audioLanguage
@@ -78,7 +87,7 @@ async function selectVoice(name){
  await cmd('online_voice',JSON.stringify(audio))
  if(token!==netSeq.current)return
  const tracks=await cmd('tracks')
- if(!tracks.some(t=>t.kind==='audio'&&t.selected==='yes'&&t.title===name))throw Error('Источник не подтвердил смену озвучки')
+ if(!tracks.some(t=>t.kind==='audio'&&t.selected==='yes'&&t.title===name))throw Error(tr("Источник не подтвердил смену озвучки"))
  if(token!==netSeq.current)return
  if(audio.language)pick.audioLanguage=audio.language
  if(lastStream.current)lastStream.current.picks=pick
@@ -123,7 +132,7 @@ async function online(url,q=0,change=false,provider='',picks={},resumeAt=null){
  }
  if(id!==netSeq.current)return
  const sources=[...new Set((catalogRows||[]).map(x=>x.type).filter(Boolean))]
- if(provider){catalogRows=catalogRows?.filter(x=>x.type===provider);if(!catalogRows?.length)throw Error('Плеер недоступен')}
+ if(provider){catalogRows=catalogRows?.filter(x=>x.type===provider);if(!catalogRows?.length)throw Error(tr("Плеер недоступен"))}
  const data=await invoke('resolve_video',{url,quality:q,catalogRows,picks})
  const actual=catalogRows?.find(x=>{try{return new URL(x.iframeUrl).hostname===data.provider}catch{return false}})?.type||provider
  if(actual)data.title=[actual,data.choices?.season?.active,data.choices?.episode?.active,data.choices?.voice?.active].filter(Boolean).join(' · ')
@@ -145,10 +154,10 @@ async function online(url,q=0,change=false,provider='',picks={},resumeAt=null){
  if(track)voices.push({...track,name})
  }
  }
- const langName=code=>{try{return new Intl.DisplayNames(['ru'],{type:'language'}).of(code.replace(/-orig$/,''))||code}catch{return code}}
- const subList=(data.captions||[]).map(t=>({...t,name:[langName(t.language),t.language.endsWith('-orig')?'оригинал':'',t.auto?'авто':''].filter(Boolean).join(' · ')}))
+ const langName=code=>{try{return new Intl.DisplayNames([isEnglish()?'en':'ru'],{type:'language'}).of(code.replace(/-orig$/,''))||code}catch{return code}}
+ const subList=(data.captions||[]).map(t=>({...t,name:[langName(t.language),t.language.endsWith('-orig')?tr("оригинал"):'',t.auto?tr("авто"):''].filter(Boolean).join(' · ')}))
  const order=t=>({ru:0,en:1,ja:2,uk:3}[t.language.split('-')[0]]??4)+(t.auto?10:0)
- subList.sort((a,b)=>order(a)-order(b)||a.name.localeCompare(b.name,'ru'))
+ subList.sort((a,b)=>order(a)-order(b)||a.name.localeCompare(b.name,isEnglish()?'en':'ru'))
  const audioList=[]
  const langs=new Set()
  if(!actual)for(const t of [...(data.renditions||[])].reverse()){
@@ -156,11 +165,11 @@ async function online(url,q=0,change=false,provider='',picks={},resumeAt=null){
  if(code==='und'&&!data.audio)continue
  if(langs.has(code))continue
  langs.add(code)
- if(t.url!==data.audio)audioList.push({...t,name:langName(code)||'Аудио'})
+ if(t.url!==data.audio)audioList.push({...t,name:langName(code)||tr("Аудио")})
  }
  if(!change&&resumeAt===null){setZoom(100);setCover(false)}
- setNet({url,subList,audioList,voices,sources,provider:actual,picks,choices:data.choices||{},title:data.title||'Онлайн',sizes:data.sizes||[],height:data.height,q});opened.current=true;pending.current=null;seek(null);menu(null);await poll()
- }catch(e){if(id===netSeq.current){recover(null);error(picks.voice?'Не удалось загрузить озвучку «'+picks.voice+'». '+String(e):String(e))}}finally{if(id===netSeq.current)busyLink(false)}
+ setNet({url,subList,audioList,voices,sources,provider:actual,picks,choices:data.choices||{},title:data.title||tr("Онлайн"),sizes:data.sizes||[],height:data.height,q});opened.current=true;pending.current=null;seek(null);menu(null);await poll()
+ }catch(e){if(id===netSeq.current){recover(null);error(picks.voice?tr("Не удалось загрузить озвучку «")+picks.voice+'». '+localize(String(e)):String(e))}}finally{if(id===netSeq.current)busyLink(false)}
 }
 const commitSeek=async n=>{
  const target=Math.max(0,Math.min(+m.duration||0,+n)),id=++seq.current
@@ -172,10 +181,10 @@ const commitSeek=async n=>{
 }
 const startCache=async()=>{await execute('buffer_start','',prefs);refreshFiles()}
 const progress=cache&&<div className="buffer-info" role="status">
-<b>{cache.error?'Обработка остановлена':cache.waiting?'Идёт буферизация…':cache.done?'Видео обработано':'Предварительная обработка'}</b>
+<b>{cache.error?tr("Обработка остановлена"):cache.waiting?tr("Идёт буферизация…"):cache.done?tr("Видео обработано"):tr("Предварительная обработка")}</b>
 <span>{clock(cache.ready)} / {clock(cache.duration)} · {Math.floor(100*cache.ready/cache.duration)}%</span>
 <div><i style={{width:100*cache.ready/cache.duration+'%'}}/></div>
-{cache.error?<small>{cache.error}</small>:cache.waiting&&<small>{cache.eta==null?'Оцениваю время…':cache.eta>=60?'До продолжения ≈ '+Math.ceil(cache.eta/60)+' мин':'До продолжения ≈ '+Math.max(1,cache.eta)+' с'}</small>}</div>
+{cache.error?<small>{localize(cache.error)}</small>:cache.waiting&&<small>{cache.eta==null?tr("Оцениваю время…"):cache.eta>=60?tr("До продолжения ≈ ")+Math.ceil(cache.eta/60)+tr(" мин"):tr("До продолжения ≈ ")+Math.max(1,cache.eta)+tr(" с")}</small>}</div>
 
 const live=!!m?.name;
 const restored=useRef(false)
@@ -184,7 +193,7 @@ useEffect(()=>{
  restored.current=true
  if(localStorage.play_mode==='apply'&&!m.fx)execute('apply','',prefs)
 },[live,m?.width,m?.cache])
-const zoomControls=<><Icon label="Масштаб · Z" className="zoom-value" onClick={zoomMenu} disabled={!live}>{cover?'Авто':zoom+'%'}<ChevronDown/></Icon><Icon label="Авто под экран · X" className="auto-screen" onClick={autoScreen} disabled={!live}><Scan/>Авто под экран</Icon></>
+const zoomControls=<><Icon label={tr("Масштаб · Z")} className="zoom-value" onClick={zoomMenu} disabled={!live}>{cover?tr("Авто"):zoom+'%'}<ChevronDown/></Icon><Icon label={tr("Авто под экран · X")} className="auto-screen" onClick={autoScreen} disabled={!live}><Scan/>{tr("Авто под экран")}</Icon></>
 useEffect(()=>{cmd('ambient',glow&&full&&!cover).catch(()=>{})},[glow,full,cover])
 const wide=async()=>{if(transitioning.current||document.hidden)return;transitioning.current=true;menu(null);cue('full')
 const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -225,7 +234,7 @@ async function applyDisplay(e){
  catch(e){displayProblem(String(e));displayValue(appliedBrightness.current)}
  finally{displayWorking(false)}
 }
-const displaySlider=displayOn&&brightness!=null&&<label className="cinema-volume display-light"><Sun/><input aria-label="Яркость дисплея" type="range" min="0" max="100" disabled={displayBusy} value={brightness} style={{'--fill':brightness+'%'}} onChange={e=>displayValue(+e.target.value)} onPointerUp={applyDisplay} onKeyUp={applyDisplay} onBlur={applyDisplay}/><output>{brightness}%</output></label>
+const displaySlider=displayOn&&brightness!=null&&<label className="cinema-volume display-light"><Sun/><input aria-label={tr("Яркость дисплея")} type="range" min="0" max="100" disabled={displayBusy} value={brightness} style={{'--fill':brightness+'%'}} onChange={e=>displayValue(+e.target.value)} onPointerUp={applyDisplay} onKeyUp={applyDisplay} onBlur={applyDisplay}/><output>{brightness}%</output></label>
 const [skipRepeats,setSkipRepeats]=useState(localStorage.pvSkipRepeats==='true')
 useEffect(()=>{if(!testing.current)cmd('skip_repeats',skipRepeats).catch(e=>error(String(e)))},[skipRepeats])
 const [vivid,setVivid]=useState(localStorage.pvColor!=='natural')
@@ -260,7 +269,7 @@ if(!testing.current){
  if(a==='mute'){const state=await cmd('status');if(state?.mute)localStorage.play_mute=state.mute}
  if(a==='apply'||a==='off')localStorage.play_mode=a
 }
-await poll() }catch(e){error(a==='online_sub'?'Сайт не отдал субтитры. Выберите другую дорожку или повторите позже.':a==='online_voice'?'Не удалось загрузить аудиодорожку. Попробуйте другую.':String(e))}};
+await poll() }catch(e){error(a==='online_sub'?tr("Сайт не отдал субтитры. Выберите другую дорожку или повторите позже."):a==='online_voice'?tr("Не удалось загрузить аудиодорожку. Попробуйте другую."):String(e))}};
 const poll=async()=>{if(working.current)return;working.current=true;try{const next=await cmd('status');
 if(next?.cache){next.name=next.cache.name;next.duration=next.cache.duration;if(next.cache.waiting||next.cache.loading)next.time=next.cache.target}
 const w=watchSeek.current
@@ -269,7 +278,7 @@ if(w&&next&&lastStream.current){
  if(next.paused==='yes'||(t>w.target-10&&t<w.target+10&&next.seeking!=='yes'&&Math.abs(t-w.previous)>.01&&++w.steps>=3)){watchSeek.current=null;recover(null)}
  else if(performance.now()>w.after){
  watchSeek.current=null
- if(w.retried){recover(null);if(!t||next.seeking==='yes'||w.steps<3)error('Источник не отвечает. Повторите переход или смените плеер.')}
+ if(w.retried){recover(null);if(!t||next.seeking==='yes'||w.steps<3)error(tr("Источник не отвечает. Повторите переход или смените плеер."))}
  else if(next.seeking==='yes'||Math.abs(t-w.target)<10){recover({target:w.target,duration:+next.duration})
  const {url,q,provider,picks}=lastStream.current
  void online(url,q,false,provider,picks,w.target)
@@ -335,85 +344,87 @@ window.onkeydown=key;return ()=>window.onkeydown=null});
 function set(k,v){const n={...prefs,[k]:v};if(!testing.current)localStorage.playerFx=JSON.stringify(n);update(n);if(active)execute(n.sr||n.nr||n.hdr||n.multiplier!==1?'apply':'off','',n)}
 const jump=d=>commitSeek((pending.current?.target??+m.time)+d);
 const choice=(k,label,items)=><Choice {...{k,label,items,set,settings:prefs}}/>;
-const errText=err||m?.error||(m?.phase==='error'?m.message:'');
+const errText=localize(err||m?.error||(m?.phase==='error'?m.message:''));
 const paused=m?.paused==='yes'||m?.ended;
 function feedback(e){
  const b=e.target.closest('button:enabled');if(!b||b.matches('.transport button:last-child'))return
- const title=b.getAttribute('aria-label')||''
  if(b.hasAttribute('aria-checked'))cue(b.getAttribute('aria-checked')==='true'?'off':'on')
  else if(b.hasAttribute('aria-expanded'))cue(expanded?'collapse':'expand')
- else cue(title.includes('тему')?'theme':title.includes('клавиши')?'keys':title.includes('Статистика')?'stats':title.includes('Звуки')?'sound':title==='Свернуть'?'min':title==='Развернуть'?'max':title==='Пауза'?'pause':title==='Смотреть'?'play':'select')
+ else cue(b.dataset.cue||'select')
 }
-const telemetry=stats&&live&&<div className="stats">{[['Источник',(+m.sourceFps||0).toFixed(2)],['Вход',paused?'—':(+m.inputFps||0).toFixed(1)],['Вывод',paused?'—':(+(active?m.fps:m.inputFps)||0).toFixed(1)],['Повторы',active?m.duplicates:'—'],['Потери',m.drops||0],['Синхр.',Math.round((+m.sync||0)*1000)+' мс']].map(([title,v],i)=><div key={title}><small>{title}</small><b>{v}{i<3&&<em> FPS</em>}</b></div>)}</div>
-const mediaOptions=net?<>{net.sources.length>0&&<button disabled={busyNet} onClick={()=>menu({title:'Плеер',value:net.provider,items:[['','Авто'],...net.sources.map(s=>[s,s])],choose:v=>{menu(null);online(net.url,net.q,false,v)}})}>Плеер · {net.provider||'Авто'}<ChevronDown/></button>}
-{Object.entries({season:'Сезон',episode:'Серия',voice:'Озвучка'}).map(([k,label])=>{
+const telemetry=stats&&live&&<div className="stats">{[[tr("Источник"),(+m.sourceFps||0).toFixed(2)],[tr("Вход"),paused?'—':(+m.inputFps||0).toFixed(1)],[tr("Вывод"),paused?'—':(+(active?m.fps:m.inputFps)||0).toFixed(1)],[tr("Повторы"),active?m.duplicates:'—'],[tr("Потери"),m.drops||0],[tr("Синхр."),Math.round((+m.sync||0)*1000)+tr(" мс")]].map(([title,v],i)=><div key={title}><small>{title}</small><b>{v}{i<3&&<em> FPS</em>}</b></div>)}</div>
+const mediaOptions=net?<>{net.sources.length>0&&<button disabled={busyNet} onClick={()=>menu({title:tr("Плеер"),value:net.provider,items:[['',tr("Авто")],...net.sources.map(s=>[s,s])],choose:v=>{menu(null);online(net.url,net.q,false,v)}})}>{tr("Плеер ·")} {net.provider||tr("Авто")}<ChevronDown/></button>}
+{Object.entries({season:tr("Сезон"),episode:tr("Серия"),voice:tr("Озвучка")}).map(([k,label])=>{
 const opt=net.choices[k];if(!opt?.names?.length)return null
-return <button key={k} disabled={busyNet||opt.names.length===1} onClick={()=>menu({title:label,value:opt.active,items:opt.names.map(s=>[s,s]),choose:v=>{menu(null);const pick={...net.picks,[k]:v};if(k==='season'){delete pick.episode;delete pick.voice;delete pick.audioLanguage}if(k==='voice')return selectVoice(v);online(net.url,net.q,false,net.provider,pick)}})}>{label} · {opt.active}<ChevronDown/></button>})}
-<button onClick={()=>tracks('aid')}>Аудиодорожка<ChevronDown/></button><button onClick={linkPanel}><Link2/>Другая ссылка</button>{net.sizes.length>0&&<button disabled={busyNet} onClick={()=>menu({title:'Качество видео',value:net.q,items:[[0,'Авто'],...net.sizes.map(h=>[h,h+'p'])],choose:v=>{menu(null);switchQuality(v).catch(e=>error(String(e)))}})}>{busyNet?'Открываю…':'Качество · '+(m?.height?m.height+'p':'Авто')}<ChevronDown/></button>}</>:null
+return <button key={k} disabled={busyNet||opt.names.length===1} onClick={()=>menu({title:label,value:opt.active,items:opt.names.map(s=>[s,s]),choose:v=>{menu(null);const pick={...net.picks,[k]:v};if(k==='season'){delete pick.episode;delete pick.voice;delete pick.audioLanguage}if(k==='voice')return selectVoice(v);online(net.url,net.q,false,net.provider,pick)}})}>{label} · {k==="voice"?opt.active:localize(opt.active)}<ChevronDown/></button>})}
+<button onClick={()=>tracks('aid')}>{tr("Аудиодорожка")}<ChevronDown/></button><button onClick={linkPanel}><Link2/>{tr("Другая ссылка")}</button>{net.sizes.length>0&&<button disabled={busyNet} onClick={()=>menu({title:tr("Качество видео"),value:net.q,items:[[0,tr("Авто")],...net.sizes.map(h=>[h,h+'p'])],choose:v=>{menu(null);switchQuality(v).catch(e=>error(String(e)))}})}>{busyNet?tr("Открываю…"):tr("Качество · ")+(m?.height?m.height+'p':tr("Авто"))}<ChevronDown/></button>}</>:null
 return <Panel.Provider value={menu}><div className={'shell'+(full?' cinema':'')+(panel?' chooser':'')} onPointerDown={e=>{if(panel&&!e.target.closest('aside,button'))menu(null)}} onClickCapture={feedback} onPointerOver={e=>{if(!e.target.closest('.scrolling')&&e.target.closest('button:enabled')&&!e.target.closest('button').contains(e.relatedTarget)&&performance.now()-hoverAt.current>300){hoverAt.current=performance.now();cue('hover')}}}>
 <header data-tauri-drag-region=""><img className="player-mark" src="brand.png" alt="" draggable="false" width="42" height="42"/><div aria-label="RTX Video Player"><b>RTX Video</b><small>PLAYER</small></div><span/>
-<Icon className="pv-boosty" label="Поддержать Shalfey-Predskazatel на Boosty" onClick={()=>invoke('open_boosty').catch(e=>error(String(e)))}><Heart fill="currentColor"/><span>Boosty</span></Icon>
-<Icon label="Открыть ссылку · Ctrl + L" onClick={linkPanel}><Link2/></Icon><Icon label="Подсветка полей на полном экране · B" aria-pressed={glow} onClick={()=>light(!glow)}><Palette/></Icon>
-<Icon label="Статистика · I" aria-pressed={stats} onClick={()=>{menu(null);stat(!stats)}}><ChartColumn/></Icon>
-<Icon label="Горячие клавиши · F1" onClick={help}><Keyboard/></Icon>
-<Icon label="Звуки интерфейса" onClick={()=>bell(!sound)}>{sound?<Bell/>:<BellOff/>}</Icon>
-<Icon label="Сменить тему"  onClick={()=>theme(!dark)}>{dark?<Sun/>:<Moon/>}</Icon><Icon label="Свернуть" onClick={()=>win.minimize()}><Minus/></Icon><Icon label="Развернуть" onClick={()=>win.toggleMaximize()}><Maximize/></Icon><Icon label="Закрыть плеер" onClick={()=>win.close()}><X/></Icon></header>
+<Icon className="pv-boosty" label={tr("Поддержать Shalfey-Predskazatel на Boosty")} onClick={()=>invoke('open_boosty').catch(e=>error(String(e)))}>
+  <img className="pv-boosty-logo" src="./boosty.svg" alt="" draggable={false}/><span>Boosty</span>
+</Icon>
+<Icon label={tr("Открыть ссылку · Ctrl + L")} onClick={linkPanel}><Link2/></Icon><Icon label={tr("Подсветка полей на полном экране · B")} aria-pressed={glow} onClick={()=>light(!glow)}><Palette/></Icon>
+<Icon data-cue="stats" label={tr("Статистика · I")} aria-pressed={stats} onClick={()=>{menu(null);stat(!stats)}}><ChartColumn/></Icon>
+<Icon data-cue="keys" label={tr("Горячие клавиши · F1")} onClick={help}><Keyboard/></Icon>
+<Icon data-cue="sound" label={tr("Звуки интерфейса")} onClick={()=>bell(!sound)}>{sound?<Bell/>:<BellOff/>}</Icon>
+<Icon className="ui-language" label={language==="en"?"Переключить на русский":"Switch to English"} data-cue="theme" onClick={toggleLanguage}>{language==="en"?"RU":"EN"}</Icon>
+<Icon data-cue="theme" label={tr("Сменить тему")}  onClick={()=>theme(!dark)}>{dark?<Sun/>:<Moon/>}</Icon><Icon data-cue="min" label={tr("Свернуть")} onClick={()=>win.minimize()}><Minus/></Icon><Icon data-cue="max" label={tr("Развернуть")} onClick={()=>win.toggleMaximize()}><Maximize/></Icon><Icon label={tr("Закрыть плеер")} onClick={()=>win.close()}><X/></Icon></header>
 <main>
 <div className={m?.width?"stage playing":"stage"} ref={viewport}>{glow&&full&&!cover&&live&&<div className="ambient"><i/><i/><i/><i/></div>}
-{!m?.width&&<button className="drop" onClick={()=>open()}><MonitorPlay/><b>{live?'Открываю видео…':'Открыть видео'}</b><small>Перетащите файл сюда или нажмите Ctrl + O</small></button>}
+{!m?.width&&<button className="drop" onClick={()=>open()}><MonitorPlay/><b>{live?tr("Открываю видео…"):tr("Открыть видео")}</b><small>{tr("Перетащите файл сюда или нажмите Ctrl + O")}</small></button>}
 </div>
 <section className="deck">{full&&progress}
 {full&&telemetry}
-<div className="name"><div className="poster"><Film/></div><div><strong>{net?.title||m?.name||'Откройте видео'}</strong>
-<small>{live?[m.width&&m.width+' × '+m.height,m.hw&&m.hw!=='no'?m.hw.toUpperCase():'CPU'].filter(Boolean).join('   ·   '):'Видео и аудио'}</small></div>
-{!full&&zoomControls}<Icon className="primary" label="Открыть файл · Ctrl + O" onClick={()=>open()}><FolderOpen/></Icon></div>
+<div className="name"><div className="poster"><Film/></div><div><strong>{net?.title||m?.name||tr("Откройте видео")}</strong>
+<small>{live?[m.width&&m.width+' × '+m.height,m.hw&&m.hw!=='no'?m.hw.toUpperCase():'CPU'].filter(Boolean).join('   ·   '):tr("Видео и аудио")}</small></div>
+{!full&&zoomControls}<Icon className="primary" label={tr("Открыть файл · Ctrl + O")} onClick={()=>open()}><FolderOpen/></Icon></div>
 <fieldset disabled={!live}>
-<input style={{'--fill':Math.min(100,100*(drag??recovering?.target??(+m?.time||0))/(recovering?.duration||+m?.duration||1))+'%'}} aria-label="Позиция" type="range" min="0" max={recovering?.duration||+m?.duration||1} step=".1" value={drag??recovering?.target??(+m?.time||0)} onPointerDown={e=>{pending.current=null;e.currentTarget.setPointerCapture(e.pointerId)}} onInput={e=>seek(+e.target.value)} onPointerUp={e=>{commitSeek(e.target.value)}} onPointerCancel={()=>seek(null)} onKeyUp={e=>{if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End','PageUp','PageDown'].includes(e.code))commitSeek(e.target.value)}}/>
-<div className="times"><span>{clock(drag??recovering?.target??m?.time)}</span>{recovering&&<span role="status">Подключаюсь к позиции {clock(recovering.target)}…</span>}<span>{clock(recovering?.duration||m?.duration)}</span></div>
+<input style={{'--fill':Math.min(100,100*(drag??recovering?.target??(+m?.time||0))/(recovering?.duration||+m?.duration||1))+'%'}} data-seek="" aria-label={tr("Позиция")} type="range" min="0" max={recovering?.duration||+m?.duration||1} step=".1" value={drag??recovering?.target??(+m?.time||0)} onPointerDown={e=>{pending.current=null;e.currentTarget.setPointerCapture(e.pointerId)}} onInput={e=>seek(+e.target.value)} onPointerUp={e=>{commitSeek(e.target.value)}} onPointerCancel={()=>seek(null)} onKeyUp={e=>{if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End','PageUp','PageDown'].includes(e.code))commitSeek(e.target.value)}}/>
+<div className="times"><span>{clock(drag??recovering?.target??m?.time)}</span>{recovering&&<span role="status">{tr("Подключаюсь к позиции")} {clock(recovering.target)}…</span>}<span>{clock(recovering?.duration||m?.duration)}</span></div>
 <div className="transport">
-<Icon label="Звук" onClick={()=>execute('mute')}>{m?.mute==='yes'?<VolumeX/>:<Volume2/>}</Icon>
-{full&&<label className="cinema-volume"><input type="range" aria-label="Громкость" min="0" max="100" style={{'--fill':(+m?.volume||0)+'%'}} value={+m?.volume||0} onChange={e=>execute('volume',e.target.value)}/><output>{Math.round(+m?.volume||0)}%</output></label>}
-<Icon label="Назад 10 секунд" onClick={()=>jump(-10)}><ChevronLeft/></Icon>
-<Icon disabled={!!cache?.waiting} className="primary play" label={m?.ended?'Смотреть сначала':paused?'Смотреть':'Пауза'} onClick={()=>execute('pause')}>{paused||!live?<Play/>:<Pause/>}</Icon>
-<Icon label="Вперёд 10 секунд" onClick={()=>jump(10)}><ChevronRight/></Icon>
-{full&&displaySlider}{full&&net&&<Icon label="Сезон, серия и озвучка" onClick={()=>menu({title:'Серии и дорожки',media:true})}><ListVideo/></Icon>}{full&&zoomControls}<Icon className="fit-mode" label={cover?'Вписать целиком · C':'Заполнить с обрезкой · C'} aria-pressed={cover} onClick={toggleFit}><Crop/>{cover?'Заполнить':zoom===100?'Вписать':zoom+'%'}</Icon>
-<Icon label={full?"Выйти из полноэкранного режима":"На весь экран"} onClick={wide}><Maximize/></Icon></div>
-<div className="mix"><input style={{'--fill':(+m?.volume||0)+'%'}} type="range" aria-label="Громкость" min="0" max="100" value={+m?.volume||0} onChange={e=>execute('volume',e.target.value)}/>
+<Icon label={tr("Звук")} onClick={()=>execute('mute')}>{m?.mute==='yes'?<VolumeX/>:<Volume2/>}</Icon>
+{full&&<label className="cinema-volume"><input type="range" aria-label={tr("Громкость")} min="0" max="100" style={{'--fill':(+m?.volume||0)+'%'}} value={+m?.volume||0} onChange={e=>execute('volume',e.target.value)}/><output>{Math.round(+m?.volume||0)}%</output></label>}
+<Icon label={tr("Назад 10 секунд")} onClick={()=>jump(-10)}><ChevronLeft/></Icon>
+<Icon disabled={!!cache?.waiting} className="primary play" data-cue={paused?"play":"pause"} label={m?.ended?tr("Смотреть сначала"):paused?tr("Смотреть"):tr("Пауза")} onClick={()=>execute('pause')}>{paused||!live?<Play/>:<Pause/>}</Icon>
+<Icon label={tr("Вперёд 10 секунд")} onClick={()=>jump(10)}><ChevronRight/></Icon>
+{full&&displaySlider}{full&&net&&<Icon label={tr("Сезон, серия и озвучка")} onClick={()=>menu({title:tr("Серии и дорожки"),media:true})}><ListVideo/></Icon>}{full&&zoomControls}<Icon className="fit-mode" label={cover?tr("Вписать целиком · C"):tr("Заполнить с обрезкой · C")} aria-pressed={cover} onClick={toggleFit}><Crop/>{cover?tr("Заполнить"):zoom===100?tr("Вписать"):zoom+'%'}</Icon>
+<Icon label={full?tr("Выйти из полноэкранного режима"):tr("На весь экран")} onClick={wide}><Maximize/></Icon></div>
+<div className="mix"><input style={{'--fill':(+m?.volume||0)+'%'}} type="range" aria-label={tr("Громкость")} min="0" max="100" value={+m?.volume||0} onChange={e=>execute('volume',e.target.value)}/>
 <output>{Math.round(+m?.volume||0)}%</output>
-<Icon label="Аудиодорожка · A" onClick={()=>tracks('aid')}><AudioLines/>{m?.audio||'–'}<ChevronDown/></Icon>
-<Icon label="Субтитры · S" onClick={()=>tracks('sid')}><Subtitles/>{m?.sub==='no'?'–':m?.sub||'–'}<ChevronDown/></Icon>
-<Icon label="Скорость · V" onClick={speed}>{+m?.speed||1}×<ChevronDown/></Icon></div>
+<Icon label={tr("Аудиодорожка · A")} onClick={()=>tracks('aid')}><AudioLines/>{m?.audio||'–'}<ChevronDown/></Icon>
+<Icon label={tr("Субтитры · S")} onClick={()=>tracks('sid')}><Subtitles/>{m?.sub==='no'?'–':m?.sub||'–'}<ChevronDown/></Icon>
+<Icon label={tr("Скорость · V")} onClick={speed}>{+m?.speed||1}×<ChevronDown/></Icon></div>
 </fieldset></section>
-<aside onScroll={e=>{const el=e.currentTarget;el.classList.add('scrolling');clearTimeout(el.scrollEnd);el.scrollEnd=setTimeout(()=>el.classList.remove('scrolling'),140)}}>{!full&&stats&&!panel&&<section className="metrics"><h2><ChartColumn/>Статистика</h2>{telemetry||<small>Откройте видео</small>}{live&&<div className="format-info"><span>{m.width} × {m.height}</span><span>{m.codec?.split(/[ /]/)[0]||'Видео'}</span><span>{m.hw&&m.hw!=='no'?'GPU':'CPU'}</span></div>}</section>}{panel?<section className="options" key={panel.title}><h2><button aria-label="Назад" onClick={()=>menu(null)}><ChevronLeft/></button>{panel.title}</h2>
- {panel.media?<div className="buffer-card">{mediaOptions}<button onClick={()=>tracks('sid')}><Subtitles/>Субтитры<ChevronDown/></button></div>:panel.exit?<><p>Есть файлы буфера. Удалить их перед выходом? Обработка остановится.</p><button disabled={cleaning} className="primary" onClick={()=>purge('exit_delete')}>Удалить и выйти</button><button disabled={cleaning} onClick={()=>purge('exit_keep')}>Оставить и выйти</button><button disabled={cleaning} onClick={()=>menu(null)}>Отмена</button>{err&&<p role="alert">{err}</p>}</>:panel.link?<><form className="link-form" onSubmit={e=>{e.preventDefault();online(link.trim())}}><input aria-label="Ссылка на видео" type="url" placeholder="https://…" autoFocus required value={link} onChange={e=>setLink(e.target.value)}/><button type="button" onClick={pasteLink} disabled={busyNet}><ClipboardPaste/>Вставить из буфера</button><button className="primary" disabled={busyNet}>{busyNet?'Поиск потока…':'Смотреть'}</button></form>{err&&<p role="alert">{err}</p>}</>:panel.zoom?<><form className="zoom-form" onSubmit={e=>{e.preventDefault();applyZoom(+e.currentTarget.elements.percent.value)}}><input aria-label="Масштаб в процентах" name="percent" type="number" required min="25" max="300" defaultValue={zoom}/><span>%</span><button>Применить</button></form><button onClick={autoScreen}><Scan/>Авто под экран</button>{[50,75,90,100,110,125,150,175,200,250,300].map(n=><button key={n} aria-pressed={!cover&&zoom===n} onClick={()=>applyZoom(n)}>{n===100?'100% · Вписать целиком':n+'%'}{!cover&&zoom===n&&<Check/>}</button>)}</>:panel.help?keys.map(([k,v])=><div key={k}><kbd>{k}</kbd>{v}</div>):panel.items.length?panel.items.map(([v,t])=><button key={v} aria-pressed={v===panel.value} onClick={()=>{panel.choose(v);menu(null)}}>{t}{v===panel.value&&<Check/>}</button>):panel.loading?'Загрузка…':'Дорожек нет'}</section>:<>{errText&&<p role="alert">{errText}</p>}
+<aside onScroll={e=>{const el=e.currentTarget;el.classList.add('scrolling');clearTimeout(el.scrollEnd);el.scrollEnd=setTimeout(()=>el.classList.remove('scrolling'),140)}}>{!full&&stats&&!panel&&<section className="metrics"><h2><ChartColumn/>{tr("Статистика")}</h2>{telemetry||<small>{tr("Откройте видео")}</small>}{live&&<div className="format-info"><span>{m.width} × {m.height}</span><span>{m.codec?.split(/[ /]/)[0]||tr("Видео")}</span><span>{m.hw&&m.hw!=='no'?'GPU':'CPU'}</span></div>}</section>}{panel?<section className="options" key={panel.title}><h2><button aria-label={tr("Назад")} onClick={()=>menu(null)}><ChevronLeft/></button>{localize(panel.title)}</h2>
+ {panel.media?<div className="buffer-card">{mediaOptions}<button onClick={()=>tracks('sid')}><Subtitles/>{tr("Субтитры")}<ChevronDown/></button></div>:panel.exit?<><p>{tr("Есть файлы буфера. Удалить их перед выходом? Обработка остановится.")}</p><button disabled={cleaning} className="primary" onClick={()=>purge('exit_delete')}>{tr("Удалить и выйти")}</button><button disabled={cleaning} onClick={()=>purge('exit_keep')}>{tr("Оставить и выйти")}</button><button disabled={cleaning} onClick={()=>menu(null)}>{tr("Отмена")}</button>{err&&<p role="alert">{localize(err)}</p>}</>:panel.link?<><form className="link-form" onSubmit={e=>{e.preventDefault();online(link.trim())}}><input aria-label={tr("Ссылка на видео")} type="url" placeholder="https://…" autoFocus required value={link} onChange={e=>setLink(e.target.value)}/><button type="button" onClick={pasteLink} disabled={busyNet}><ClipboardPaste/>{tr("Вставить из буфера")}</button><button className="primary" disabled={busyNet}>{busyNet?tr("Поиск потока…"):tr("Смотреть")}</button></form>{err&&<p role="alert">{localize(err)}</p>}</>:panel.zoom?<><form className="zoom-form" onSubmit={e=>{e.preventDefault();applyZoom(+e.currentTarget.elements.percent.value)}}><input aria-label={tr("Масштаб в процентах")} name="percent" type="number" required min="25" max="300" defaultValue={zoom}/><span>%</span><button>{tr("Применить")}</button></form><button onClick={autoScreen}><Scan/>{tr("Авто под экран")}</button>{[50,75,90,100,110,125,150,175,200,250,300].map(n=><button key={n} aria-pressed={!cover&&zoom===n} onClick={()=>applyZoom(n)}>{n===100?tr("100% · Вписать целиком"):n+'%'}{!cover&&zoom===n&&<Check/>}</button>)}</>:panel.help?keys.map(([k,v])=><div key={k}><kbd>{tr(k)}</kbd>{tr(v)}</div>):panel.items.length?panel.items.map(([v,t])=><button key={v} aria-pressed={v===panel.value} onClick={()=>{panel.choose(v);menu(null)}}>{t}{v===panel.value&&<Check/>}</button>):panel.loading?tr("Загрузка…"):tr("Дорожек нет")}</section>:<>{errText&&<p role="alert">{errText}</p>}
 <section className="buffer-card">
-{net?mediaOptions:cache?<>{progress}<button onClick={()=>execute('buffer_stop')}>Вернуться к исходнику</button></>:<button className="cache-start" disabled={!live||cleaning} onClick={startCache}><Database/>Предобработка видео</button>}
-<button disabled={cleaning} onClick={()=>purge('purge')}><Trash2/>{cleaning?'Очистка…':'Очистить буфер'}{files>0?' · '+files:''}</button>
+{net?mediaOptions:cache?<>{progress}<button onClick={()=>execute('buffer_stop')}>{tr("Вернуться к исходнику")}</button></>:<button className="cache-start" disabled={!live||cleaning} onClick={startCache}><Database/>{tr("Предобработка видео")}</button>}
+<button disabled={cleaning} onClick={()=>purge('purge')}><Trash2/>{cleaning?tr("Очистка…"):tr("Очистить буфер")}{files>0?' · '+files:''}</button>
 </section>
 <section hidden={!!cache}>
-<h2><SlidersHorizontal/>Обработка видео</h2><div className="mode"><button className={!active?'primary':''} onClick={()=>execute('off')}>Оригинал</button><button disabled={!live} className={active?'primary':''} onClick={()=>execute('apply','',prefs)}>Эффекты RTX</button></div>
-<button className="row color-mode" aria-pressed={vivid} onClick={()=>{if(!testing.current)localStorage.pvColor=vivid?'natural':'vivid';setVivid(!vivid)}}><Sun/>Цвет · {m?.hdr?'RTX HDR':vivid?'Насыщенный':'Естественный'}</button>
-{[[Scan,'RTX Super Resolution','sr'],[Layers,'Генерация кадров','multiplier'],[Sun,'RTX HDR','hdr'],[Sparkles,'DLSS 5 · Neural Rendering','nr']].map(([I,title,k])=>{
+<h2><SlidersHorizontal/>{tr("Обработка видео")}</h2><div className="mode"><button className={!active?'primary':''} onClick={()=>execute('off')}>{tr("Оригинал")}</button><button disabled={!live} className={active?'primary':''} onClick={()=>execute('apply','',prefs)}>{tr("Эффекты RTX")}</button></div>
+<button className="row color-mode" aria-pressed={vivid} onClick={()=>{if(!testing.current)localStorage.pvColor=vivid?'natural':'vivid';setVivid(!vivid)}}><Sun/>{tr("Цвет ·")} {m?.hdr?'RTX HDR':vivid?tr("Насыщенный"):tr("Естественный")}</button>
+{[[Scan,'RTX Super Resolution','sr'],[Layers,tr("Генерация кадров"),'multiplier'],[Sun,'RTX HDR','hdr'],[Sparkles,'DLSS 5 · Neural Rendering','nr']].map(([I,title,k])=>{
 const fg=k==='multiplier',on=fg?prefs[k]!==1:prefs[k];
-return <button key={k} className="row" role="switch" aria-checked={on} onClick={()=>set(k,fg?(on?1:9):!on)}><I/>{title}<small>{on?(fg?(prefs[k]===9?'60 FPS':prefs[k]+'×'):k==='sr'?prefs.scale+'×':k==='hdr'?(prefs.peak||'Авто'):['A','B','C'][prefs.nrStyle]):''}</small><i/></button>
+return <button key={k} className="row" role="switch" aria-checked={on} onClick={()=>set(k,fg?(on?1:9):!on)}><I/>{title}<small>{on?(fg?(prefs[k]===9?'60 FPS':prefs[k]+'×'):k==='sr'?prefs.scale+'×':k==='hdr'?(prefs.peak||tr("Авто")):['A','B','C'][prefs.nrStyle]):''}</small><i/></button>
 })}
-<button className="row details" aria-expanded={expanded} onClick={()=>more(!expanded)}><SlidersHorizontal/>Дополнительно<ChevronDown/></button>
-<button className="row" role="switch" aria-describedby="skip-warning" aria-checked={skipRepeats} onClick={()=>{localStorage.pvSkipRepeats=String(!skipRepeats);setSkipRepeats(!skipRepeats)}}><Layers/>Пропуск повторов<small>{skipRepeats?'Авто':'Выкл.'}</small><i/></button>
-<p id="skip-warning" style={{fontSize:12,lineHeight:1.45,margin:'0 7px 8px',color:'var(--muted)'}}>Пропуск повторов может работать нестабильно. Если движение дёргается, отключите его.</p>
-{expanded&&<button className="row" role="switch" aria-checked={displayOn} onClick={()=>{localStorage.pvDisplay=String(!displayOn);setDisplayOn(!displayOn)}}><Sun/>Яркость дисплея<small>{displayOn?'Вкл.':'Выкл.'}</small><i/></button>}
-{!full&&displaySlider}{displayOn&&displayError&&<p role="alert">{displayError}</p>}
+<button className="row details" aria-expanded={expanded} onClick={()=>more(!expanded)}><SlidersHorizontal/>{tr("Дополнительно")}<ChevronDown/></button>
+<button className="row" role="switch" aria-describedby="skip-warning" aria-checked={skipRepeats} onClick={()=>{localStorage.pvSkipRepeats=String(!skipRepeats);setSkipRepeats(!skipRepeats)}}><Layers/>{tr("Пропуск повторов")}<small>{skipRepeats?tr("Авто"):tr("Выкл.")}</small><i/></button>
+<p id="skip-warning" style={{fontSize:12,lineHeight:1.45,margin:'0 7px 8px',color:'var(--muted)'}}>{tr("Пропуск повторов может работать нестабильно. Если движение дёргается, отключите его.")}</p>
+{expanded&&<button className="row" role="switch" aria-checked={displayOn} onClick={()=>{localStorage.pvDisplay=String(!displayOn);setDisplayOn(!displayOn)}}><Sun/>{tr("Яркость дисплея")}<small>{displayOn?tr("Вкл."):tr("Выкл.")}</small><i/></button>}
+{!full&&displaySlider}{displayOn&&displayError&&<p role="alert">{localize(displayError)}</p>}
 {expanded&&<div className="settings">
-{choice('scale','Масштаб SR',[1.01,1.25,1.5,2].map(n=>[n,n+'×']))}
-{choice('height','Обработка',[[0,'Исходное'],[720,'720p'],[900,'900p'],[1080,'1080p']])}
-{choice('multiplier','Генерация',[[1,'Выкл.'],[9,'Цель 60 FPS'],...[2,3,4,5,6].map(n=>[n,n+'×'])])}
-{choice('quality','Качество VFG',[[0,'Низкое'],[1,'Среднее'],[2,'Высокое']])}
-{choice('nrStyle','Стиль NR',[[0,'A'],[1,'B'],[2,'C']])}
-{choice('nrResolution','Разрешение NR',[480,720,900,1080,1440,2160].map(n=>[n,n+'p']))}
-<label>Пик HDR, нит<input aria-label="Пиковая яркость" type="number" min="120" max="10000" placeholder="Авто" defaultValue={prefs.peak||''} onBlur={e=>{const n=Math.round(+e.target.value);const peak=n>=120&&n<=10000?n:0;set('peak',peak);e.target.value=peak||''}}/></label>
-{choice('nrPasses','Проходы NR',[[1,'1'],[2,'2'],[3,'3']])}
+{choice('scale',tr("Масштаб SR"),[1.01,1.25,1.5,2].map(n=>[n,n+'×']))}
+{choice('height',tr("Обработка"),[[0,tr("Исходное")],[720,'720p'],[900,'900p'],[1080,'1080p']])}
+{choice('multiplier',tr("Генерация"),[[1,tr("Выкл.")],[9,tr("Цель 60 FPS")],...[2,3,4,5,6].map(n=>[n,n+'×'])])}
+{choice('quality',tr("Качество VFG"),[[0,tr("Низкое")],[1,tr("Среднее")],[2,tr("Высокое")]])}
+{choice('nrStyle',tr("Стиль NR"),[[0,'A'],[1,'B'],[2,'C']])}
+{choice('nrResolution',tr("Разрешение NR"),[480,720,900,1080,1440,2160].map(n=>[n,n+'p']))}
+<label>{tr("Пик HDR, нит")}<input aria-label={tr("Пиковая яркость")} type="number" min="120" max="10000" placeholder={tr("Авто")} defaultValue={prefs.peak||''} onBlur={e=>{const n=Math.round(+e.target.value);const peak=n>=120&&n<=10000?n:0;set('peak',peak);e.target.value=peak||''}}/></label>
+{choice('nrPasses',tr("Проходы NR"),[[1,'1'],[2,'2'],[3,'3']])}
 </div>}
 </section>
-<footer>{cache?'Просмотр из буфера':active?[m.phase==='starting'?'Подготовка обработки…':m.message||m.phase,m.fps>0&&m.phase==='running'&&m.paused!=='yes'&&Math.round(m.fps)+' FPS',m.hdr&&'HDR'].filter(Boolean).join(' · '):'Оригинал · обработка отключена'}</footer>
+<footer>{cache?tr("Просмотр из буфера"):active?[m.phase==='starting'?tr("Подготовка обработки…"):localize(m.message)||m.phase,m.fps>0&&m.phase==='running'&&m.paused!=='yes'&&Math.round(m.fps)+' FPS',m.hdr&&'HDR'].filter(Boolean).join(' · '):tr("Оригинал · обработка отключена")}</footer>
 </>}</aside></main></div></Panel.Provider>}
 const hint=document.createElement('div')
 hint.className='hint';document.body.append(hint)

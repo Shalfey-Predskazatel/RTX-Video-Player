@@ -29,7 +29,7 @@ doc.dataset.motion=matchMedia('(prefers-reduced-motion: reduce)').matches?'off':
 function play(name){if(sound){const a=new Audio(name+'.wav');a.volume=.24;a.play().catch(()=>{})}}
 function header(){
   const dark=doc.dataset.theme==='dark',fx=doc.dataset.motion==='on'
-  text('locale',lang.toUpperCase())
+  text('locale',tr('EN','RU'))
   $('theme').innerHTML=icon(dark?'moon':'sun')
   $('sound').innerHTML=icon(sound?'volume':'mute')
   $('motion').setAttribute('aria-pressed',String(fx))
