@@ -8,6 +8,8 @@ mod capture;
 mod engine;
 #[path = "../../src/desktop.rs"]
 mod desktop;
+#[path = "../../src/updates.rs"]
+mod updates;
 #[path = "../../src/export.rs"]
 mod export;
 mod file_drop;
@@ -735,6 +737,20 @@ fn run_control(
 fn testing() -> bool {
     std::env::args().nth(1).as_deref() == Some("--test-player")
 }
+fn update_guard(app:&tauri::AppHandle)->Result<(), &'static str> {
+    if CLOSING.load(std::sync::atomic::Ordering::Acquire) { return Err("busy"); }
+    let player=app.state::<Player>();
+    let core=player.mp.lock().map_err(|_|"busy")?;
+    if let Some(mp)=core.as_ref() {
+        if mp.buffer.is_some() { return Err("buffer"); }
+        if !mp.closed && mp.get("eof-reached")!="yes" && mp.get("pause")!="yes"
+            && (!mp.get("filename").is_empty() || mp.resume) { return Err("playing"); }
+    }
+    Ok(())
+}
+
+fn exit_for_update(app:tauri::AppHandle) { close_player(app); }
+
 fn main() {
     if std::env::args_os().nth(1).is_some_and(|a|a=="--export-worker"){return export::worker();}
     desktop::configure_webview(&program());
@@ -743,6 +759,7 @@ fn main() {
             mp: Mutex::new(None),
         })
         .setup(|app| {
+            updates::cleanup_on_launch();
             let w = app.get_webview_window("main").unwrap();
             w.set_icon(tauri::image::Image::new_owned(include_bytes!("../icons/mark64.rgba").to_vec(),64,64))?;
             let root = HWND(w.hwnd()?.0);taskbar::install(root);
@@ -865,11 +882,15 @@ let _=w.eval(r#"setTimeout(()=>{document.querySelector('header button').click();
             }
           }
         })
-        .invoke_handler(tauri::generate_handler![desktop::open_boosty,control, display_brightness, pick, layout,online::resolve_video])
+        .invoke_handler(tauri::generate_handler![
+            updates::github_projects, updates::threads_profile, updates::release_notes,
+            updates::release_check, updates::release_download, updates::release_cancel, updates::release_apply,
+            desktop::open_boosty,control, display_brightness, pick, layout,online::resolve_video])
         .build(tauri::generate_context!())
         .unwrap()
         .run(|app, e| {
             if matches!(e, tauri::RunEvent::Exit) {
+                updates::on_exit();
                 let p = app.state::<Player>();
 
                 p.mp.lock().unwrap().take();

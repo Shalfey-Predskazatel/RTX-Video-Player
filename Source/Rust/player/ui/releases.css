@@ -1,0 +1,50 @@
+.ru-profile img {width:18px;height:18px;display:block;flex:none;pointer-events:none}
+[data-theme=dark] .ru-profile img {filter:invert(1)}
+header button.ru-profile,header button.ru-updates {padding:0;min-width:0;display:inline-flex;align-items:center;justify-content:center}
+.ru-update-icon,.ru-release-art {position:relative;display:inline-grid;place-items:center;pointer-events:none;flex:none}
+header button.ru-updates .ru-update-icon {flex:none}
+.ru-update-icon[data-badge]::after {
+  content:"";position:absolute;right:-4px;top:-3px;width:8px;height:8px;border-radius:50%;
+  border:1.5px solid var(--bg,var(--canvas));background:var(--accent);box-shadow:0 0 7px color-mix(in srgb,var(--accent) 45%,transparent);
+}
+.ru-release {display:grid;grid-template-columns:minmax(0,1fr);gap:10px;overflow-wrap:anywhere;line-height:1.45}
+.ru-release .ru-release-info {display:flex;align-items:center;gap:12px;padding:14px 12px;border:1px solid var(--line);border-radius:17px;background:color-mix(in srgb,var(--accent) 8%,transparent);box-shadow:inset 0 1px var(--shine)}
+.ru-release-art {width:40px;height:40px;border-radius:14px;color:var(--accent);box-shadow:inset 0 1px var(--shine);background:color-mix(in srgb,var(--accent) 12%,transparent)}
+.ru-release-info strong,.ru-release-info small{display:block;color:var(--ink);font-weight:620;line-height:1.35;font-size:15px}
+.ru-release-info small {color:var(--muted);font-weight:500;font-size:12px;letter-spacing:.02em;margin-top:3px;font-variant-numeric:tabular-nums}
+.ru-release p{font-size:14px;color:var(--muted);margin:2px 3px 4px;line-height:1.5;overflow-wrap:anywhere}
+.ru-release .ru-meter{height:9px;overflow:hidden;border-radius:20px;background:var(--line)}
+.ru-meter i{display:block;height:100%;border-radius:inherit;background:var(--primary,var(--accent));transition:width .14s linear}
+.ru-release button {display:flex;align-items:center;justify-content:center;gap:7px;line-height:1.3;padding:10px 12px;height:auto;min-height:40px;font-size:14px;white-space:normal;width:100%;border-radius:14px}
+.ru-release button>svg{flex:none}
+.ru-release .ru-release-notes{font-size:13px;font-weight:550;min-height:36px}
+@media (prefers-reduced-motion:no-preference) {
+ .ru-rotate{animation:ru-rotation 1.4s linear infinite}
+}
+[data-effects=off] .ru-rotate {animation:none}
+@keyframes ru-rotation {to{transform:rotate(360deg)}}
+.shell .options .ru-release button:not(.primary){background-color:var(--key);box-shadow:inset 0 1px var(--shine),0 3px 9px var(--shadow)}
+.shell .ru-release button:hover:enabled{transform:scale(1.025)}
+.shell .ru-release-info {padding:11px 9px;gap:9px}
+.shell .ru-release-info strong {font-size:14px}
+.shell .ru-release-art {width:34px;height:34px;border-radius:11px}
+.shell .ru-release p{font-size:13px}
+.shell .ru-release button {font-size:13px;padding:10px 8px}
+.shell header .ru-updates,.shell header .ru-profile{width:36px;height:36px;flex:none;padding:0}
+@media(max-width:970px){
+ .shell header .pv-boosty{width:36px;padding:0}
+ .shell header .pv-boosty span{display:none}
+ .shell header{gap:5px}
+}
+@media(max-width:850px) {
+ .shell header button,.shell header .ru-updates,.shell header .ru-profile,.shell header .pv-boosty,.shell header .ui-language{min-width:32px;width:32px;height:32px;flex:none;padding:0}
+ .shell header{gap:4px}
+ .shell header button:nth-last-child(3){margin-left:4px}
+ .shell header button,.shell header .pv-boosty{min-height:32px;height:32px}
+}
+@media(max-width:765px){
+ .shell header img.player-mark{width:35px;height:35px}
+ .shell header b{font-size:14px;white-space:nowrap}
+ .shell header small{font-size:9px}
+ .shell header{padding-inline:9px}
+}

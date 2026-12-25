@@ -95,6 +95,13 @@ async function pack(){
     }
     if(exe.tell()-start!==item.packed)throw Error('Incomplete data for '+item.name)
   }
+  // A portable installation keeps a file inventory, never an uninstaller or registry entry.
+  const zlib=require('node:zlib')
+  const manifest=Buffer.from(JSON.stringify(index))
+  const compressedManifest=zlib.deflateRawSync(manifest,{level:9})
+  const marker={name:'RTX-Portable.json',crc:zlib.crc32(manifest),packed:compressedManifest.length,size:manifest.length}
+  directory.push(entry(marker,zip.tell(),true))
+  zip.write(entry(marker,zip.tell(),false));zip.write(compressedManifest)
   const cd=Buffer.concat(directory),end=Buffer.alloc(22)
   end.writeUInt32LE(0x06054b50)
   end.writeUInt16LE(directory.length,8)

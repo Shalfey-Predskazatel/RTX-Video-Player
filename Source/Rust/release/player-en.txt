@@ -14,7 +14,11 @@ Application runtimes are bundled. RTX features require a compatible NVIDIA RTX G
 
 See Licenses and Dependencies for third-party terms.
 
+Use the up arrow in the top bar to check for updates. The app also checks GitHub at startup and marks new stable releases with a dot. Choose Update to download and verify the installer. Keep the update panel open for an automatic restart, or close it to install later. Pause playback and stop pre-processing before restarting. Your preferences stay in place. If you use the portable ZIP, keep RTX-Portable.json in the app folder.
+
 https://github.com/Shalfey-Predskazatel/RTX-Video-Player/releases
+https://github.com/Shalfey-Predskazatel?tab=repositories
+https://www.threads.com/@shalfey_predskazatel
 https://boosty.to/shalfey_predskazatel
 
 This software contains source code provided by NVIDIA Corporation.

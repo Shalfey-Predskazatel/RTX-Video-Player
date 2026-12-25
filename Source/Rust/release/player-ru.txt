@@ -14,7 +14,11 @@ RTX Video Player 0.10.0
 
 Лицензии компонентов см. в папках Licenses и Dependencies.
 
+Нажмите стрелку вверх на верхней панели, чтобы проверить обновления. При запуске программа сама проверяет GitHub и отмечает новую стабильную версию точкой. Нажмите «Обновить», чтобы скачать и проверить установщик. Оставьте панель открытой для автоматического перезапуска или закройте её, чтобы отложить установку. Перед перезапуском поставьте видео на паузу и остановите предобработку. Настройки сохранятся. В портативной версии оставьте файл RTX-Portable.json в папке программы.
+
 https://github.com/Shalfey-Predskazatel/RTX-Video-Player/releases
+https://github.com/Shalfey-Predskazatel?tab=repositories
+https://www.threads.com/@shalfey_predskazatel
 https://boosty.to/shalfey_predskazatel
 
 This software contains source code provided by NVIDIA Corporation.

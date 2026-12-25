@@ -105,6 +105,32 @@ pub fn prior(root: &Path) -> R<Option<Package>> {
     }
     Err(FOREIGN.into())
 }
+pub const PORTABLE: &str = "RTX-Portable.json";
+
+pub fn previous_update(root: &Path, portable: bool, next: &str) -> R<Package> {
+    validate(root)?;
+    let old = if portable {
+        if checked(root, UNINSTALL)?.exists() {
+            return Err(FOREIGN.into());
+        }
+        Package::from_portable(&checked(root, PORTABLE)?)?
+    } else {
+        if checked(root, PORTABLE)?.exists() {
+            return Err(FOREIGN.into());
+        }
+        prior(root)?.ok_or(FOREIGN)?
+    };
+    let before = semver::Version::parse(&old.version).map_err(|_| FOREIGN)?;
+    let after = semver::Version::parse(next).map_err(|_| FOREIGN)?;
+    if before >= after
+        || !after.pre.is_empty()
+        || !after.build.is_empty()
+        || !checked(root, &format!("{APP}.exe"))?.is_file()
+    {
+        return Err("Для этой папки нет более новой стабильной версии.".into());
+    }
+    Ok(old)
+}
 fn move_file(old: &Path, new: &Path) -> R<()> {
     if new.try_exists().msg()? {
         return Err(FOREIGN.into());
@@ -114,7 +140,7 @@ fn move_file(old: &Path, new: &Path) -> R<()> {
 }
 // Every file replacement is journalled in memory until the whole set is in place.
 // Never replace a file that was not part of this product's previous manifest.
-fn commit(root: &Path, old_names: &[String], stage: Option<(&Path, &Package)>) -> R<()> {
+fn commit(root: &Path, old_names: &[String], stage: Option<(&Path, &Package, &str)>) -> R<()> {
     let backup = Temp::new(root.parent().ok_or(FOREIGN)?)?;
     let mut undo = Vec::<(PathBuf, PathBuf)>::new();
     let mut swap = |from: PathBuf, to: PathBuf| -> R<()> {
@@ -129,8 +155,8 @@ fn commit(root: &Path, old_names: &[String], stage: Option<(&Path, &Package)>) -
                 swap(from, backup.0.join(name))?
             }
         }
-        if let Some((folder, pkg)) = stage {
-            for name in pkg.files.iter().map(|e| e.name.as_str()).chain([UNINSTALL]) {
+        if let Some((folder, pkg, marker)) = stage {
+            for name in pkg.files.iter().map(|e| e.name.as_str()).chain([marker]) {
                 let target = checked(root, name)?;
                 swap(folder.join(name), target)?;
             }
@@ -168,9 +194,30 @@ pub fn install(
     desktop: bool,
     integration: bool,
     cancel: &AtomicBool,
+    progress: impl FnMut(u64, &str),
+) -> R<Vec<String>> {
+    apply(pkg, exe, root, desktop, integration, None, cancel, progress)
+}
+
+// Some(true) is a ZIP update. Some(false) is an installed update.
+// None is the original interactive setup, which can create a fresh installation.
+pub fn apply(
+    pkg: &Package,
+    exe: &Path,
+    root: &Path,
+    desktop: bool,
+    integration: bool,
+    update: Option<bool>,
+    cancel: &AtomicBool,
     mut progress: impl FnMut(u64, &str),
 ) -> R<Vec<String>> {
-    let old = prior(root)?;
+    let portable = update == Some(true);
+    let marker = if portable { PORTABLE } else { UNINSTALL };
+    let old = match update {
+        None => prior(root)?,
+        Some(p) => Some(previous_update(root, p, &pkg.version)?),
+    };
+    let integration = integration && !portable;
     let mut retired = Vec::new();
     if integration
         && os::current().is_some_and(|p| {
@@ -204,7 +251,7 @@ pub fn install(
                 return Err(CANCELLED.into());
             }
         }
-        retired.push(UNINSTALL.to_owned());
+        retired.push(marker.to_owned());
     }
     for entry in &pkg.files {
         let p = checked(root, &entry.name)?;
@@ -226,14 +273,18 @@ pub fn install(
         }
         Ok(())
     })?;
-    pkg.uninstaller(exe, &staged.0)?;
+    if portable {
+        fs::write(staged.0.join(PORTABLE), serde_json::to_vec(pkg).msg()?).msg()?;
+    } else {
+        pkg.uninstaller(exe, &staged.0)?;
+    }
     if cancel.load(Ordering::Relaxed) {
         return Err(CANCELLED.into());
     }
     progress(pkg.size() - 1, "Commit");
     fs::create_dir_all(root).msg()?;
     validate(root)?;
-    commit(root, &retired, Some((&staged.0, pkg)))?;
+    commit(root, &retired, Some((&staged.0, pkg, marker)))?;
     let warnings = if integration {
         os::register(root, desktop, pkg.size()).unwrap_or_else(|e| {
             vec![format!(

@@ -35,7 +35,11 @@ async function start(t,language) {
   w.__TAURI__={
     window:{getCurrentWindow:()=>host},
     core:{invoke:async (name,{action,value}={})=>{
-      if (name!=="control") return;
+      if (name!=="control"){
+        calls.push({action:name});
+        if(name==="release_check")return {current:"0.10.0",latest:"0.10.1",bytes:5000,portable:true,supported:true};
+        return;
+      }
       calls.push({action,value});
       if(action==="init")return {path:"C:/Sample/Видео.mkv"};
       if(action==="status")return {name:"Видео.mkv",audio:"2",sub:"3",time:19,duration:98,
@@ -72,6 +76,23 @@ test("changing language keeps the open media, position, audio, subtitles and RTX
   assert.equal(w.localStorage.uiLanguage,"ru");
   assert.equal(calls.filter(c=>c.action==="open").length,1);
   assert.equal(calls.slice(prior).some(c=>["open","pause","seek","apply","off","aid","sid","stop"].includes(c.action)),false);
+});
+
+test("profile controls are distinct and updating never closes a running movie",async t=>{
+  const {d,one,calls}=await start(t,"en");
+  const links=d.querySelectorAll("header .ru-profile");
+  assert.equal(links.length,2);
+  for(const link of links)link.click();
+  assert.equal(calls.filter(v=>v.action==="github_projects").length,1);
+  assert.equal(calls.filter(v=>v.action==="threads_profile").length,1);
+  one("header .ru-updates").click();
+  await until(()=>d.querySelector(".ru-release")?.dataset.phase==="available");
+  assert.match(one(".ru-release").textContent,/Pause your video/);
+  one(".ru-release button.primary").click();
+  await until(()=>d.querySelector(".ru-release")?.dataset.phase==="ready");
+  assert.equal(one(".ru-release button.primary").disabled,true);
+  assert.equal(calls.some(v=>v.action==="release_apply"||v.action==="pause"),false);
+  assert.equal(one("header .ui-language").textContent,"RU");
 });
 
 test("saved English restores menus and keeps the original track name",async t=>{

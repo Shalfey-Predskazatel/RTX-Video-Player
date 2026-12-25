@@ -62,7 +62,7 @@ function paint(){
   header()
   const p=data.player,remove=data.remove,busy=mode==='busy',done=mode==='done'
   document.body.classList.toggle('done',done)
-  const intro=remove?tr('Удаление','Uninstall'):tr('Установка','Setup')
+  const intro=remove?tr('Удаление','Uninstall'):data.update?tr('Обновление','Update'):tr('Установка','Setup')
   text('product',data.app)
   text('brandline',intro+(p?tr(' · Видео · Звук',' · Video · Audio'):tr(' · Экран · Экспорт',' · Display · Export')))
   text('platform',tr('Windows 10 / 11  ·  x64','Windows 10 / 11  ·  x64'))
@@ -93,6 +93,11 @@ function paint(){
     if(confirming){heading=tr('Прервать установку?','Stop installing?');hint=tr('Временные файлы будут удалены.','Temporary files will be removed.');back=tr('Продолжить','Continue');action=tr('Прервать','Stop');glyph='close'}
     progress(last)
   }
+  if(data.update && busy && !confirming){
+    step=data.portable?'Portable':tr('Обновление','Update')
+    heading=tr('Обновляем до ','Updating to ')+data.version
+    hint=tr('Сохраняем настройки и проверяем файлы. Программа откроется автоматически.','Keeping your preferences and verifying files. The app will reopen automatically.')
+  }
   if(done){
     step=tr('Готово','Finished')
     heading=remove?tr('Программа удалена','App uninstalled'):tr('Можно запускать','Ready to launch')
@@ -105,7 +110,7 @@ function paint(){
     action=tr('Повторить','Retry')
   }
   text('step',step);text('heading',heading);text('hint',hint)
-  $('options').hidden=busy||done||remove
+  $('options').hidden=busy||done||remove||data.update
   $('warning').hidden=!issue&&!warnings.length
   text('warning',issue||warnings.join(' '))
   $('progress').hidden=!busy
@@ -143,8 +148,12 @@ async function submit(){
   }catch(e){
     mode='ready'
     if(String(e)!=='Установка отменена')issue=String(e)
+    else if(data.update)issue=tr('Обновление отменено. Прежняя версия сохранена.','Update cancelled. The previous version is unchanged.')
     play('cancel')
   }finally{confirming=false;paint()}
+  if(data.update && mode==='done' && !warnings.length){
+    try{await invoke('launch');await close()}catch(e){issue=String(e);paint()}
+  }
 }
 $('theme').onclick=()=>{doc.dataset.theme=doc.dataset.theme==='dark'?'light':'dark';play('theme-'+doc.dataset.theme);header()}
 $('locale').onclick=()=>{lang=lang==='ru'?'en':'ru';play('language');paint()}
@@ -171,6 +180,7 @@ document.addEventListener('pointermove',e=>{
 async function start(){
   if(t){
     data=await invoke('details')
+    if(data.english)lang='en'
     await t.event.listen('setup-progress',ev=>progress(ev.payload))
   }else{
     const q=new URLSearchParams(location.search)
@@ -184,5 +194,6 @@ async function start(){
   paint()
   await document.fonts.ready
   await w?.show()
+  if(data.update)await submit()
 }
 start().catch(e=>{text('heading','RTX Setup');text('hint',String(e));w?.show()})

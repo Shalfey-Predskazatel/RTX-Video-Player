@@ -41,6 +41,9 @@ struct Setup {
     pkg: Package,
     exe: PathBuf,
     initial: PathBuf,
+    // Updates pin the destination and preserve the original installation type.
+    update: Option<bool>,
+    english: bool,
     busy: AtomicBool,
     cancel: AtomicBool,
     finished: Mutex<Option<PathBuf>>,
@@ -50,7 +53,8 @@ type Session = Arc<Setup>;
 fn details(state: tauri::State<'_, Session>) -> Value {
     json!({"app":APP,"player":cfg!(feature="player"),"version":state.pkg.version,
         "remove":state.pkg.remove,"path":state.initial,"size":state.pkg.size(),
-        "existing":state.initial.join(UNINSTALL).is_file()})
+        "existing":state.initial.join(UNINSTALL).is_file() || state.update.is_some(),
+        "update":state.update.is_some(),"portable":state.update==Some(true),"english":state.english})
 }
 #[tauri::command]
 async fn choose(window: tauri::WebviewWindow) -> R<Option<PathBuf>> {
@@ -97,7 +101,7 @@ async fn begin(
     }
     s.cancel.store(false, Ordering::Release);
     let result = tauri::async_runtime::spawn_blocking(move || {
-        let root = if s.pkg.remove {
+        let root = if s.pkg.remove || s.update.is_some() {
             s.initial.clone()
         } else {
             PathBuf::from(path.trim())
@@ -125,7 +129,16 @@ async fn begin(
         let warnings = if s.pkg.remove {
             install::remove(&s.pkg, &root, true, notify)
         } else {
-            install::install(&s.pkg, &s.exe, &root, desktop, true, &s.cancel, notify)
+            install::apply(
+                &s.pkg,
+                &s.exe,
+                &root,
+                desktop && s.update.is_none(),
+                true,
+                s.update,
+                &s.cancel,
+                notify,
+            )
         }?;
         *s.finished.lock().msg()? = Some(root);
         Ok(warnings)
@@ -159,6 +172,35 @@ fn run_test(pkg: &Package, exe: &Path, parent: &Path) -> R<()> {
     fs::write(&log, format!("{items} hashes verified. Checking upgrade\n")).msg()?;
     install::install(pkg, exe, &root, false, false, &stop, idle)?;
     let tool = Package::load(&root.join(UNINSTALL))?;
+    if install::previous_update(&root, false, &pkg.version).is_ok() {
+        return Err("Reinstall guard failed".into());
+    }
+    // Exercise both updater paths without using Windows integration or starting an app.
+    let mut previous = pkg.clone();
+    previous.version = "0.0.1".into();
+    fs::remove_file(root.join(UNINSTALL)).msg()?;
+    previous.uninstaller(exe, &root)?;
+    install::apply(pkg, exe, &root, false, false, Some(false), &stop, idle)?;
+    if !root.join(UNINSTALL).exists() || root.join(install::PORTABLE).exists() {
+        return Err("Update changed setup type".into());
+    }
+    fs::remove_file(root.join(UNINSTALL)).msg()?;
+    fs::write(
+        root.join(install::PORTABLE),
+        serde_json::to_vec(&previous).msg()?,
+    )
+    .msg()?;
+    fs::write(&log, "Checking portable update\n").msg()?;
+    install::apply(pkg, exe, &root, false, false, Some(true), &stop, idle)?;
+    let portable = Package::from_portable(&root.join(install::PORTABLE))?;
+    if root.join(UNINSTALL).exists()
+        || portable.version != pkg.version
+        || fs::read_to_string(&marker).msg()? != "retained"
+    {
+        return Err("Update changed portable type or settings".into());
+    }
+    fs::remove_file(root.join(install::PORTABLE)).msg()?;
+    pkg.uninstaller(exe, &root)?;
     fs::write(&log, "Checking uninstall\n").msg()?;
     fs::write(root.join("README.txt"), "user change").msg()?;
     install::remove(&tool, &root, false, idle)?;
@@ -176,7 +218,30 @@ fn run_test(pkg: &Package, exe: &Path, parent: &Path) -> R<()> {
     if result.err().as_deref() != Some(install::CANCELLED) || aborted.exists() {
         return Err("Cancel verification failed".into());
     }
-    fs::write(&log,format!("OK {APP} {}. {items} file hashes, new install, upgrade, preserved settings and edited files, uninstall, cancel.\n",pkg.version)).msg()
+    fs::write(&log,format!("OK {APP} {}. {items} file hashes, new install, installed and portable upgrades, preserved settings and edited files, uninstall, cancel.\n",pkg.version)).msg()
+}
+
+fn wait_for_exit(pid: u32) -> R<()> {
+    use windows::Win32::{
+        Foundation::{CloseHandle, ERROR_INVALID_PARAMETER, WAIT_OBJECT_0},
+        System::Threading::{OpenProcess, PROCESS_SYNCHRONIZE, WaitForSingleObject},
+    };
+    if pid == 0 || pid == std::process::id() {
+        return Err("Invalid process".into());
+    }
+    unsafe {
+        let handle = match OpenProcess(PROCESS_SYNCHRONIZE, false, pid) {
+            Ok(h) => h,
+            Err(e) if e.code() == ERROR_INVALID_PARAMETER.to_hresult() => return Ok(()),
+            Err(e) => return Err(e.to_string()),
+        };
+        let status = WaitForSingleObject(handle, 60_000);
+        let _ = CloseHandle(handle);
+        if status != WAIT_OBJECT_0 {
+            return Err("Программа ещё работает. / The app is still running.".into());
+        }
+    }
+    Ok(())
 }
 
 fn start() -> R<()> {
@@ -190,7 +255,28 @@ fn start() -> R<()> {
     if args.get(1).is_some_and(|s| s == "--verify-package") {
         return pkg.extract(&exe, None, false, |_, _| Ok(()));
     }
-    let initial = if pkg.remove {
+    let mut update = None;
+    let mut english = false;
+    let initial = if args.get(1).is_some_and(|s| s == "--update-from") {
+        if pkg.remove || args.len() != 6 {
+            return Err("Invalid update arguments".into());
+        }
+        let pid = args[2]
+            .to_str()
+            .and_then(|s| s.parse::<u32>().ok())
+            .ok_or("Invalid parent")?;
+        let root = PathBuf::from(&args[3]);
+        let portable = match args[4].to_str() {
+            Some("portable") => true,
+            Some("installed") => false,
+            _ => return Err("Invalid update mode".into()),
+        };
+        english = args[5] == "en";
+        wait_for_exit(pid)?;
+        install::previous_update(&root, portable, &pkg.version)?;
+        update = Some(portable);
+        root
+    } else if pkg.remove {
         if !args.get(1).is_some_and(|s| s == "--remove-installed") {
             if !exe
                 .file_name()
@@ -253,6 +339,8 @@ fn start() -> R<()> {
         pkg,
         exe,
         initial,
+        update,
+        english,
         busy: AtomicBool::new(false),
         cancel: AtomicBool::new(false),
         finished: Mutex::new(None),

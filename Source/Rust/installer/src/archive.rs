@@ -72,6 +72,28 @@ impl Package {
             return Err(CORRUPT.into());
         }
         let p: Self = serde_json::from_slice(&bytes).map_err(|_| CORRUPT)?;
+        p.validated(metadata)
+    }
+
+    pub fn from_portable(marker: &Path) -> R<Self> {
+        let file = File::open(marker).msg()?;
+        if file.metadata().msg()?.len() > 4 * 1024 * 1024 {
+            return Err(CORRUPT.into());
+        }
+        let p: Self = serde_json::from_reader(file.take(4 * 1024 * 1024)).map_err(|_| CORRUPT)?;
+        if p.remove {
+            return Err(CORRUPT.into());
+        }
+        let end = p
+            .files
+            .iter()
+            .try_fold(p.stub, |total, entry| total.checked_add(entry.packed))
+            .ok_or(CORRUPT)?;
+        p.validated(end)
+    }
+
+    fn validated(self, metadata: u64) -> R<Self> {
+        let p = self;
         if p.app != APP
             || p.files.is_empty()
             || p.stub > metadata
@@ -89,6 +111,7 @@ impl Package {
                 || e.size > 2_000_000_000
                 || e.offset != end
                 || e.hash.len() != 64
+                || !e.hash.bytes().all(|b| b.is_ascii_hexdigit())
                 || e.packed == 0
             {
                 return Err(CORRUPT.into());

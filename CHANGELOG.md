@@ -6,6 +6,8 @@ Play local videos or supported links in one window. Use the original video or tu
 
 Use **EN** in the top bar to switch to English. The language can be changed during playback.
 
+The up arrow checks for stable releases and installs verified updates. Both Setup and Portable keep your settings. GitHub and Threads icons open other projects and the Threads profile.
+
 Choose **Setup** to install or extract the entire **Portable** ZIP. RTX effects require a compatible NVIDIA GPU and driver on Windows 10 or 11 x64.
 
 ## Русский
@@ -17,7 +19,9 @@ Choose **Setup** to install or extract the entire **Portable** ZIP. RTX effects 
 - Выбирайте звуковые дорожки и субтитры, меняйте скорость, масштаб и заполнение экрана.
 - Смотрите статистику воспроизведения и список сочетаний клавиш.
 - Переключайте язык кнопкой EN/RU во время просмотра. Плеер запоминает выбор.
+- Проверяйте и устанавливайте обновления по кнопке со стрелкой вверх. Настройки и портативный режим сохраняются.
+- Открывайте другие проекты на GitHub и профиль Threads с верхней панели.
 
 Выберите **Setup** для установки или **Portable** для распаковки. Для эффектов RTX нужны совместимая видеокарта NVIDIA и драйвер. Набор сетевых функций зависит от источника.
 
-[Поддержать автора](https://boosty.to/shalfey_predskazatel)
+[Поддержать автора](https://boosty.to/shalfey_predskazatel) · [GitHub](https://github.com/Shalfey-Predskazatel?tab=repositories) · [Threads](https://www.threads.com/@shalfey_predskazatel)

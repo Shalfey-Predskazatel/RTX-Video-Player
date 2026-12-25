@@ -2,7 +2,7 @@
 
 # RTX Video Player
 
-**English** · [Русский](README.ru.md) · [0.10.0](CHANGELOG.md) · [Boosty](https://boosty.to/shalfey_predskazatel)
+**English** · [Русский](README.ru.md) · [0.10.0](CHANGELOG.md) · [Boosty](https://boosty.to/shalfey_predskazatel) · [More projects](https://github.com/Shalfey-Predskazatel?tab=repositories) · [Threads](https://www.threads.com/@shalfey_predskazatel)
 
 Play local videos and supported links in one window. Watch the original video or enable RTX processing.
 
@@ -13,6 +13,10 @@ Play local videos and supported links in one window. Watch the original video or
 Press **Ctrl + O** or drop a file into the window. Use **Ctrl + L** for supported links. Choose an audio track, subtitles, speed and zoom. Pre-process local files for buffered viewing. Quality options, episode lists and tracks vary by source.
 
 Click **EN** in the top bar to switch to English. Click **RU** to return to Russian. The player remembers your choice.
+
+## Updates
+
+Use the up arrow in the top bar to check for updates. The app also checks GitHub at startup and marks new stable releases with a dot. Choose Update to download and verify the installer. Keep the update panel open for an automatic restart, or close it to install later. Pause playback and stop pre-processing before restarting. Your preferences stay in place. If you use the portable ZIP, keep RTX-Portable.json in the app folder.
 
 ## Installation
 
