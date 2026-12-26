@@ -8,6 +8,21 @@ const {core:{invoke},window:{getCurrentWindow}}=window.__TAURI__;
 const win=getCurrentWindow();
 const cmd=(action,value='',settings=null)=>invoke('control',{action,value:String(value),settings});
 const defaults={sr:true,scale:1.5,hdr:false,peak:0,nr:false,nrStyle:0,nrResolution:480,nrPasses:1,multiplier:9,quality:1,height:1080};
+const targets={9:60,10:90,11:120,13:180};
+const generationModes=()=>[
+ [1,tr("Выкл.")],[9,tr("Цель 60 FPS")],[10,tr("Цель 90 FPS")],[11,tr("Цель 120 FPS")],[13,tr("Цель 180 FPS")],
+ ...[2,3,4,5,6].map(n=>[n,n+'×'])
+];
+function generationMode(value){
+ return generationModes().some(([v])=>v===value)?value:defaults.multiplier;
+}
+function readProfile(){
+ try{
+   const prefs={...defaults,...JSON.parse(localStorage.playerFx||'{}')};
+   prefs.multiplier=generationMode(prefs.multiplier);
+   return prefs;
+ }catch{return {...defaults}}
+}
 const clock=n=>{const t=Math.floor(Math.max(0,Number(n)||0));return [t>=3600?Math.floor(t/3600):null,Math.floor(t/60)%60,t%60].filter(v=>v!==null).map(v=>String(v).padStart(2,'0')).join(':')};
 function Icon({label,children,...props}){return <button data-hint={label} aria-label={label} {...props}>{children}</button>}
 import {Check,Keyboard,ChartColumn,Link2,Trash2,Database, Crop,Palette,Bell,BellOff,ChevronLeft,ChevronRight} from 'lucide-react';
@@ -48,7 +63,12 @@ async function tracks(k){
  }catch(e){menu(null);error(String(e))}
 }
 function help(){menu({title:tr("Горячие клавиши"),help:true})}
-const [dark,theme]=useState(localStorage.theme!=='light'),[m,show]=useState(null),[err,error]=useState(''),[drag,seek]=useState(null),[prefs,update]=useState(()=>({...defaults,...(()=>{try{return JSON.parse(localStorage.playerFx||'{}')}catch{return {}}})()})),[expanded,more]=useState(false);
+const [dark,theme]=useState(localStorage.theme!=='light'),[m,show]=useState(null),[err,error]=useState(''),[drag,seek]=useState(null),[prefs,update]=useState(readProfile),[expanded,more]=useState(false);
+const lastGeneration=useRef(null);
+if(lastGeneration.current===null){
+ const stored=generationMode(Number(localStorage.pvLastGeneration));
+ lastGeneration.current=prefs.multiplier!==1?prefs.multiplier:stored!==1?stored:defaults.multiplier;
+}
 const opened=useRef(false),testing=useRef(false),viewport=useRef(null),[full,fullscreen]=useState(false);
 const [cover,setCover]=useState(false)
 const [zoom,setZoom]=useState(100)
@@ -236,7 +256,7 @@ async function applyDisplay(e){
  finally{displayWorking(false)}
 }
 const displaySlider=displayOn&&brightness!=null&&<label className="cinema-volume display-light"><Sun/><input aria-label={tr("Яркость дисплея")} type="range" min="0" max="100" disabled={displayBusy} value={brightness} style={{'--fill':brightness+'%'}} onChange={e=>displayValue(+e.target.value)} onPointerUp={applyDisplay} onKeyUp={applyDisplay} onBlur={applyDisplay}/><output>{brightness}%</output></label>
-const [skipRepeats,setSkipRepeats]=useState(localStorage.pvSkipRepeats==='true')
+const [skipRepeats,setSkipRepeats]=useState(localStorage.pvSkipRepeats!=='false')
 useEffect(()=>{if(!testing.current)cmd('skip_repeats',skipRepeats).catch(e=>error(String(e)))},[skipRepeats])
 const [vivid,setVivid]=useState(localStorage.pvColor!=='natural')
 useEffect(()=>{
@@ -342,7 +362,16 @@ if(e.code==='Space'){e.preventDefault();if(!cache?.waiting)execute('pause')}
 if(e.code==='KeyF'&&!e.repeat)wide();
 if(!e.target.closest('input')&&(e.code==='ArrowRight'||e.code==='ArrowLeft'))jump(e.code==='ArrowRight'?10:-10)};
 window.onkeydown=key;return ()=>window.onkeydown=null});
-function set(k,v){const n={...prefs,[k]:v};if(!testing.current)localStorage.playerFx=JSON.stringify(n);update(n);if(active)execute(n.sr||n.nr||n.hdr||n.multiplier!==1?'apply':'off','',n)}
+function set(k,v){
+ const n={...prefs,[k]:v};
+ if(k==='multiplier'&&v!==1)lastGeneration.current=v;
+ if(!testing.current){
+  localStorage.playerFx=JSON.stringify(n);
+  if(k==='multiplier')localStorage.pvLastGeneration=String(lastGeneration.current);
+ }
+ update(n);
+ if(active)execute(n.sr||n.nr||n.hdr||n.multiplier!==1?'apply':'off','',n)
+}
 const jump=d=>commitSeek((pending.current?.target??+m.time)+d);
 const choice=(k,label,items)=><Choice {...{k,label,items,set,settings:prefs}}/>;
 const errText=localize(err||m?.error||(m?.phase==='error'?m.message:''));
@@ -356,7 +385,21 @@ function feedback(e){
  else if(b.hasAttribute('aria-expanded'))cue(expanded?'collapse':'expand')
  else cue(b.dataset.cue||'select')
 }
-const telemetry=stats&&live&&<div className="stats">{[[tr("Источник"),(+m.sourceFps||0).toFixed(2)],[tr("Вход"),paused?'—':(+m.inputFps||0).toFixed(1)],[tr("Вывод"),paused?'—':(+(active?m.fps:m.inputFps)||0).toFixed(1)],[tr("Повторы"),active?m.duplicates:'—'],[tr("Потери"),m.drops||0],[tr("Синхр."),Math.round((+m.sync||0)*1000)+tr(" мс")]].map(([title,v],i)=><div key={title}><small>{title}</small><b>{v}{i<3&&<em> FPS</em>}</b></div>)}</div>
+const rateText=(value,digits=1)=>value==null||value===''||!Number.isFinite(+value)?'—':(+value).toFixed(digits);
+const telemetry=stats&&live&&<div className="stats">
+  {[[tr("Источник"),rateText(m.sourceFps,2)],
+    [tr("Вход"),paused?'—':rateText(m.inputFps)],
+    [tr("Вывод"),paused?'—':rateText(active?m.fps:m.inputFps)],
+    [tr("Повторы"),active?m.duplicates:'—'],
+    [tr("Потери"),(+m.drops||0)+(+m.renderDrops||0)],
+    [tr("Синхр."),m.sync==null||m.sync===''?'—':Math.round(+m.sync*1000)+tr(" мс")]
+  ].map(([title,v],i)=><div key={title}><small>{title}</small><b>{v}{i<3&&v!=='—'&&<em> FPS</em>}</b></div>)}
+  {active&&<div className="vfg-readout">
+    <span>{tr("Из них VFG")} <b>{paused?'—':rateText(m.generatedFps)}</b></span>
+    <span>{tr("Удержание")} <b>{paused?'—':rateText(m.heldFps)}</b></span>
+    <em>FPS</em>
+  </div>}
+</div>
 const mediaOptions=net?<>{net.sources.length>0&&<button disabled={busyNet} onClick={()=>menu({title:tr("Плеер"),value:net.provider,items:[['',tr("Авто")],...net.sources.map(s=>[s,s])],choose:v=>{menu(null);online(net.url,net.q,false,v)}})}>{tr("Плеер ·")} {net.provider||tr("Авто")}<ChevronDown/></button>}
 {Object.entries({season:tr("Сезон"),episode:tr("Серия"),voice:tr("Озвучка")}).map(([k,label])=>{
 const opt=net.choices[k];if(!opt?.names?.length)return null
@@ -414,7 +457,7 @@ return <Panel.Provider value={menu}><div className={'shell'+(full?' cinema':'')+
 <button className="row color-mode" aria-pressed={vivid} onClick={()=>{if(!testing.current)localStorage.pvColor=vivid?'natural':'vivid';setVivid(!vivid)}}><Sun/>{tr("Цвет ·")} {m?.hdr?'RTX HDR':vivid?tr("Насыщенный"):tr("Естественный")}</button>
 {[[Scan,'RTX Super Resolution','sr'],[Layers,tr("Генерация кадров"),'multiplier'],[Sun,'RTX HDR','hdr'],[Sparkles,'DLSS 5 · Neural Rendering','nr']].map(([I,title,k])=>{
 const fg=k==='multiplier',on=fg?prefs[k]!==1:prefs[k];
-return <button key={k} className="row" role="switch" aria-checked={on} onClick={()=>set(k,fg?(on?1:9):!on)}><I/>{title}<small>{on?(fg?(prefs[k]===9?'60 FPS':prefs[k]+'×'):k==='sr'?prefs.scale+'×':k==='hdr'?(prefs.peak||tr("Авто")):['A','B','C'][prefs.nrStyle]):''}</small><i/></button>
+return <button key={k} className="row" data-setting={k} role="switch" aria-checked={on} onClick={()=>set(k,fg?(on?1:lastGeneration.current):!on)}><I/>{title}<small>{on?(fg?(targets[prefs[k]]?targets[prefs[k]]+' FPS':prefs[k]+'×'):k==='sr'?prefs.scale+'×':k==='hdr'?(prefs.peak||tr("Авто")):['A','B','C'][prefs.nrStyle]):''}</small><i/></button>
 })}
 <button className="row details" aria-expanded={expanded} onClick={()=>more(!expanded)}><SlidersHorizontal/>{tr("Дополнительно")}<ChevronDown/></button>
 <button className="row" role="switch" aria-describedby="skip-warning" aria-checked={skipRepeats} onClick={()=>{localStorage.pvSkipRepeats=String(!skipRepeats);setSkipRepeats(!skipRepeats)}}><Layers/>{tr("Пропуск повторов")}<small>{skipRepeats?tr("Авто"):tr("Выкл.")}</small><i/></button>
@@ -424,7 +467,7 @@ return <button key={k} className="row" role="switch" aria-checked={on} onClick={
 {expanded&&<div className="settings">
 {choice('scale',tr("Масштаб SR"),[1.01,1.25,1.5,2].map(n=>[n,n+'×']))}
 {choice('height',tr("Обработка"),[[0,tr("Исходное")],[720,'720p'],[900,'900p'],[1080,'1080p']])}
-{choice('multiplier',tr("Генерация"),[[1,tr("Выкл.")],[9,tr("Цель 60 FPS")],...[2,3,4,5,6].map(n=>[n,n+'×'])])}
+{choice('multiplier',tr("Генерация"),generationModes())}
 {choice('quality',tr("Качество VFG"),[[0,tr("Низкое")],[1,tr("Среднее")],[2,tr("Высокое")]])}
 {choice('nrStyle',tr("Стиль NR"),[[0,'A'],[1,'B'],[2,'C']])}
 {choice('nrResolution',tr("Разрешение NR"),[480,720,900,1080,1440,2160].map(n=>[n,n+'p']))}

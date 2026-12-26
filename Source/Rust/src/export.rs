@@ -1,6 +1,6 @@
 use crate::{
     capture::Settings,
-    engine::{EngineApi, Parameters},
+    engine::{EngineApi, Parameters, Transition},
     nr,
 };
 use serde::{Deserialize, Serialize};
@@ -219,6 +219,25 @@ fn interval(gap: u64, available: u64, limit: u64, enabled: bool) -> i32 {
     gap.min(available).min(limit).max(1) as i32
 }
 
+// Two source intervals at 24 Hz span five 60 Hz samples. Retain the
+// original as a fallback if the next drawing is held, cut, or absent.
+fn film_phase(adjacent: bool, count: i32, available: u64) -> i32 {
+    match (adjacent, count, available) {
+        (true, 3, 3) => 1,
+        (true, 2, 3) => 2,
+        _ => 0,
+    }
+}
+
+#[test]
+fn film_cadence_respects_cuts_holds_and_resume() {
+    assert_eq!(film_phase(true, 3, 3), 1);
+    assert_eq!(film_phase(true, 2, 3), 2);
+    assert_eq!(film_phase(false, 3, 3), 0);
+    assert_eq!(film_phase(true, 1, 3), 0);
+    assert_eq!(film_phase(true, 2, 2), 0);
+}
+
 #[cfg(test)]
 #[test]
 fn animation_resume() {
@@ -293,7 +312,7 @@ fn run(program: &Path, j: Job) -> R<PathBuf> {
     if meta.hdr && s.hdr {
         return Err("Источник уже HDR. Отключите RTX HDR для экспорта в SDR.".into());
     }
-    if !matches!(j.fps, 0 | 30 | 48 | 50 | 60 | 90 | 120)
+    if !matches!(j.fps, 0 | 30 | 48 | 50 | 60 | 90 | 120 | 180)
         || j.quality > 2
         || j.height > 4320
         || (!photo && meta.rate > 240.)
@@ -444,7 +463,7 @@ fn run(program: &Path, j: Job) -> R<PathBuf> {
                 "Подготовка NVIDIA"
             },
         );
-        let api = EngineApi::load(program)?;
+        let api = std::sync::Arc::new(EngineApi::load(program)?);
         let device = api.capture_device().map_err(err)?;
         let dxgi: IDirect3DDxgiInterfaceAccess = device.cast().map_err(err)?;
         let dev: ID3D11Device = unsafe { dxgi.GetInterface().map_err(err)? };
@@ -718,6 +737,7 @@ fn run(program: &Path, j: Job) -> R<PathBuf> {
         let (ready, prepared) = std::sync::mpsc::sync_channel(0);
         let skip = checkpoint.anchor;
         let skip_repeats = j.skip_repeats.unwrap_or(true); // retain cadence when resuming legacy jobs
+        let classifier = api.clone();
         let decoder = std::thread::spawn(move || -> R<()> {
             let mut raw = vec![0u8; raw_bytes];
             for _ in 0..skip {
@@ -727,8 +747,6 @@ fn run(program: &Path, j: Job) -> R<PathBuf> {
                 reader.read_exact(&mut raw).map_err(err)?;
             }
             let mut previous = std::sync::Arc::new(Vec::new());
-            let mut thumb = Vec::new();
-            let mut current = Vec::new();
             loop {
                 if CANCEL.load(Ordering::Acquire) {
                     return Err("Экспорт отменён".into());
@@ -737,30 +755,22 @@ fn run(program: &Path, j: Job) -> R<PathBuf> {
                     break;
                 }
                 reader.read_exact(&mut raw[1..]).map_err(err)?;
-                if skip_repeats && !photo && raw == *previous {
+                // Compare against the last accepted drawing, not the last decoded
+                // frame. This prevents a slow pan from disappearing cumulatively.
+                let transition = if skip_repeats && !photo && raw == *previous {
+                    Transition::Hold
+                } else if !previous.is_empty() && (vfg || s.nr) {
+                    classifier.classify_rgba(&previous, &raw, iw, ih, vfg && skip_repeats)
+                } else {
+                    Transition::Motion
+                };
+                if transition == Transition::Hold {
                     if ready.send(None).is_err() {
                         break;
                     }
                     continue;
                 }
-                let mut cut = false;
-                if vfg || s.nr {
-                    current.clear();
-                    current.extend(
-                        raw.chunks_exact(4)
-                            .step_by((raw.len() / 4 / 4093).max(1))
-                            .map(|p| {
-                                (p[0] as i32 * 54 + p[1] as i32 * 183 + p[2] as i32 * 19) >> 8
-                            }),
-                    );
-                    cut = current
-                        .iter()
-                        .zip(&thumb)
-                        .map(|(a, b): (&i32, &i32)| (a - b).abs())
-                        .sum::<i32>()
-                        > current.len() as i32 * 30;
-                    std::mem::swap(&mut current, &mut thumb);
-                }
+                let cut = transition == Transition::Cut;
                 let frame = std::sync::Arc::new(raw);
                 if ready.send(Some((frame.clone(), cut))).is_err() || photo {
                     break;
@@ -773,18 +783,25 @@ fn run(program: &Path, j: Job) -> R<PathBuf> {
             Ok(())
         });
         let mut last = std::sync::Arc::new(Vec::new());
-        let max_interval = (rate / 8.).ceil().clamp(2., 16.) as u64;
+        // Six held frames at 24 FPS span a quarter second. Use all of that
+        // interval for motion, independent of the requested output rate.
+        let max_interval = (rate / 4.).ceil().clamp(2., 45.) as u64;
         let mut n = skip;
         let mut last_unique = skip;
         let mut written = checkpoint.frames;
         let mut warming = resume;
         let mut anchor = 0u64;
+        let film = vfg && j.fps == 60 && (meta.rate - 24.).abs() <= 0.05;
         let mut timer = Instant::now();
         loop {
             if CANCEL.load(Ordering::Acquire) {
                 return Err("Экспорт отменён".into());
             }
             if !photo && written > checkpoint.frames && PAUSE.load(Ordering::Acquire) {
+                if film && written == anchor && !last.is_empty() {
+                    send(last.clone())?;
+                    written += 1;
+                }
                 paused = true;
                 break;
             }
@@ -828,6 +845,8 @@ fn run(program: &Path, j: Job) -> R<PathBuf> {
                 max_interval,
                 vfg && !warming && !cut && written > 0,
             );
+            let phase = film_phase(film && n == last_unique + 2, count, (tick+1).saturating_sub(written));
+            let count = if phase == 2 { 3 } else { count };
             while written + (count as u64) <= tick {
                 if CANCEL.load(Ordering::Acquire) {
                     return Err("Экспорт отменён".into());
@@ -845,6 +864,7 @@ fn run(program: &Path, j: Job) -> R<PathBuf> {
                 engine.file_frame(
                     if i == 1 { Some(frame) } else { None },
                     count,
+                    phase,
                     i % count,
                     (w, h),
                     &mut output,
@@ -866,7 +886,7 @@ fn run(program: &Path, j: Job) -> R<PathBuf> {
                         output = buf;
                     }
                 }
-                if warming {
+                if warming || (phase == 1 && i == count) {
                     continue;
                 }
                 send(data)?;

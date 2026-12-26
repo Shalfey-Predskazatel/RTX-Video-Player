@@ -22,13 +22,18 @@ async function until(predicate) {
   assert.fail("Player did not reach expected UI state");
 }
 
-async function start(t,language) {
+async function start(t,language,savedSkip,savedProfile) {
   const view=new JSDOM('<html lang="ru"><body><div id="root"></div></body></html>',{
     pretendToBeVisual:true,url:"https://player.invalid/",runScripts:"outside-only",
   });
   const {window:w}=view, d=w.document, calls=[];
   t.after(()=>w.close());
   if (language) w.localStorage.uiLanguage=language;
+  if (savedSkip!==undefined) w.localStorage.pvSkipRepeats=String(savedSkip);
+  if (savedProfile) {
+    w.localStorage.playerFx=JSON.stringify({multiplier:savedProfile.multiplier});
+    w.localStorage.pvLastGeneration=String(savedProfile.previous);
+  }
   w.matchMedia=()=>({matches:false});
   w.ResizeObserver=class { observe(){} disconnect(){} };
   const host={isMaximized:async()=>false,listen:async()=>()=>{}};
@@ -44,7 +49,8 @@ async function start(t,language) {
       if(action==="init")return {path:"C:/Sample/Видео.mkv"};
       if(action==="status")return {name:"Видео.mkv",audio:"2",sub:"3",time:19,duration:98,
         speed:"1.25",volume:"64",width:1920,height:1080,phase:"running",paused:"no",fx:true,
-        message:"Прямая обработка · D3D11",fps:60};
+        message:"Прямая обработка · D3D11",fps:60,inputFps:12,sourceFps:"24",duplicates:41,
+        drops:"2",renderDrops:3,generatedFps:46.5,heldFps:1.5};
       if(action==="tracks")return [{id:"2",kind:"audio",title:"Оригинал",lang:"ru",codec:"aac"}];
       if(action==="cache_count")return 0;
       return null;
@@ -55,6 +61,52 @@ async function start(t,language) {
   const one=selector=>{const el=d.querySelector(selector);assert.ok(el,selector);return el};
   return {w,d,one,calls};
 }
+
+test("frame stats keep generated output separate from held presentations",async t=>{
+  const {d,one}=await start(t,"en");
+  one('[data-cue="stats"]').click();
+  await until(()=>d.querySelector(".stats .vfg-readout"));
+  const [vfg,held]=d.querySelectorAll(".vfg-readout span");
+  assert.match(vfg.textContent,/VFG output 46\.5/);
+  assert.match(held.textContent,/Held frames 1\.5/);
+  assert.equal(d.querySelectorAll(".stats>div>b")[4].textContent,"5");
+  one("header .ui-language").click();
+  await until(()=>d.querySelector(".vfg-readout")?.textContent.includes("Удержание"));
+  assert.equal(one(".vfg-readout b").textContent,"46.5");
+});
+
+test("duplicate handling respects the previous choice and offers all target rates",async t=>{
+  const {w,d,one,calls}=await start(t,"en",false);
+  const skip=one('[aria-describedby="skip-warning"]');
+  assert.equal(skip.getAttribute("aria-checked"),"false");
+  assert.match(one("#skip-warning").textContent,/unstable/);
+  skip.click();
+  await until(()=>w.localStorage.pvSkipRepeats==="true"&&calls.some(c=>c.action==="skip_repeats"&&String(c.value)==="true"));
+  one("button.details").click();
+  await until(()=>d.querySelectorAll(".settings .choice").length>3);
+  d.querySelectorAll(".settings .choice button")[2].click();
+  await until(()=>d.querySelector(".options")?.textContent.includes("Target 120 FPS"));
+  for(const n of [60,90,120,180])assert.ok(one(".options").textContent.includes("Target "+n+" FPS"));
+  const button=[...d.querySelectorAll(".options button")].find(b=>b.textContent.includes("Target 90 FPS"));
+  button.click();
+  await until(()=>JSON.parse(w.localStorage.playerFx||"{}").multiplier===10);
+  const toggle=one('[data-setting="multiplier"]');
+  toggle.click();
+  await until(()=>toggle.getAttribute("aria-checked")==="false");
+  assert.equal(w.localStorage.pvLastGeneration,"10");
+  toggle.click();
+  await until(()=>toggle.textContent.includes("90 FPS"));
+});
+
+test("reopening with VFG disabled retains its last target and ignores internal modes",async t=>{
+  for(const [previous,expected] of [[11,"120 FPS"],[13,"180 FPS"],[4,"4×"],[12,"60 FPS"],[1,"60 FPS"]]){
+    const {one}=await start(t,"en",true,{multiplier:1,previous});
+    const toggle=one('[data-setting="multiplier"]');
+    assert.equal(toggle.getAttribute("aria-checked"),"false");
+    toggle.click();
+    await until(()=>toggle.textContent.includes(expected));
+  }
+});
 
 test("changing language keeps the open media, position, audio, subtitles and RTX session",async t=>{
   const {w,d,one,calls}=await start(t);

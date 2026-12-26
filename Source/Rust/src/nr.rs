@@ -191,7 +191,7 @@ impl Live {
         }
     }
 
-    fn reset_history(&mut self) {
+    pub(crate) fn reset_history(&mut self) {
         if std::mem::take(&mut self.history_dirty)
             && let Some((_, pass)) = &self.ready
             && let Some(reset) = pass.reset_history

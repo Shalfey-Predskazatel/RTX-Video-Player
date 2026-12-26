@@ -28,6 +28,101 @@ static void check(bool ok, const char* message) {
 
 static void timingTests() {
     constexpr int64_t hz = 10'000'003;
+    const pane::HeldImage displayed{4,100,200,0};
+    check(!displayed.canResume(5,400,0,180),"idle input replayed its last original");
+    check(!displayed.canResume(5,400,120,180),"stale earlier hold confirmed a stalled source");
+    check(!displayed.canResume(6,400,360,180),"continued after a seek");
+    check(!displayed.canResume(5,400,405,180),"future duplicate confirmed a hold");
+    check(displayed.canResume(5,400,360,180),"recent duplicate did not maintain a hold");
+    for (int count=1; count<=45; ++count) {
+        int ready[3]{-1,-1,-1};
+        int inferences=0;
+        for(int i=0;i<count;++i) {
+            const auto part=pane::motionSpan(i,count);
+            check(part.from<=i && i<part.to && part.to<=count && part.to-part.from<=5,
+                  "invalid subdivision");
+            if (part.from) check(ready[part.left()]==part.from,"lost left boundary");
+            if (i==part.from && part.to<count) {
+                if (!i && part.center) {
+                    ready[part.centerSlot]=part.center;
+                    ++inferences;
+                }
+                if (part.to!=part.center) {
+                    check(part.base()<part.to && part.to<part.end(count),"invalid anchors");
+                    if (part.center) check(ready[part.centerSlot]==part.center,"unbuilt central slot");
+                    check(part.boundaryTime(count)>.15f && part.boundaryTime(count)<.85f,"extreme boundary");
+                    ready[part.right()]=part.to;
+                    ++inferences;
+                } else check(ready[part.right()]==part.center,"central slot was overwritten");
+            } else if (i!=part.from) {
+                if (part.to<count) check(ready[part.right()]==part.to,"missing right boundary");
+                check(part.time(i)>0.f && part.time(i)<1.f,"time outside VFG interval");
+                ++inferences;
+            }
+            const auto direct=pane::motionSpan(i,count,false);
+            check(direct.from==0 && direct.to==count && !direct.center,"skipped section used stale boundary");
+        }
+        check(inferences==count-1,"unnecessary generation or duplicate");
+    }
+    check(pane::overdueSlots(1000,1000,6000,60,8)==0,"on-time group shortened");
+    check(pane::overdueSlots(1190,1000,6000,60,8)==0,"jitter dropped a drawing");
+    check(pane::overdueSlots(1300,1000,6000,60,8)==1,"overload drift");
+    check(pane::overdueSlots(4000,1000,6000,60,8)==7,"overload lost original");
+    for (const int rate : {60,90,120,180}) {
+        constexpr int64_t start = hz * 7200;
+        // Absolute time, including nonintegral QPC periods and 24->60,
+        // must distribute the extra slot once per pair, never accumulate it.
+        int64_t total = 0;
+        for (int i = 0; i < 24*600; ++i) {
+            const auto from = start + i*hz/24;
+            const auto to = start + (i+1)*hz/24;
+            const auto plan = pane::animationInterval(start,from,to,hz,rate,30);
+            check(plan.count >= rate/24 && plan.count <= (rate+23)/24, "24 FPS jitter");
+            check(std::abs(plan.start - (start + total*hz/rate)) <= 1, "interval gap");
+            total += plan.count;
+        }
+        check(total == 600*rate, "animation clock drift");
+        int64_t grid = 0;
+        for (int i = 0; i < 24*600; ++i) {
+            const auto from = start + i*hz/24, to = start + (i+1)*hz/24;
+            const auto plan = pane::animationInterval(start,from,to,hz,rate,45,4,true);
+            const auto phase = pane::samplePhase(from,to,hz,rate,plan.count);
+            for (int j=0; j<plan.count; ++j,++grid) {
+                if (rate != 60) continue;
+                const double position = i + double(phase.at(j));
+                check(phase.at(j)>=0 && phase.at(j)<1,"invalid source time");
+                check(std::abs(position - double(grid)*24/rate)<.0001,"nonuniform camera velocity");
+            }
+        }
+        check(grid == 600*rate, "fractional sampling clock drift");
+        total=0;
+        for (int i=0;i<4;++i)
+            total+=pane::animationInterval(start,start+i*hz/4,start+(i+1)*hz/4,hz,rate,45,4).count;
+        check(total==rate,"4 drawings per second lost slots in the player");
+        check(pane::animationInterval(start,start,start+hz*30,hz,rate,45,4).count==(rate+3)/4,
+              "player must not stretch a full pause");
+        for (int cadence : {6,8,12}) {
+            total = 0;
+            for (int i=0; i<cadence; ++i) {
+                total += pane::animationInterval(start,start+i*hz/cadence,
+                    start+(i+1)*hz/cadence,hz,rate,30).count;
+            }
+            check(total == rate, "missing slots after repeated frames");
+        }
+        total=0;
+        int64_t previous=start;
+        for (int j=1; j<=60; ++j) {
+            const auto time=start+j*hz/6+(j%2 ? hz/60 : 0);
+            total+=pane::animationInterval(start,previous,time,hz,rate,45).count;
+            previous=time;
+        }
+        check(total==rate*10, "a delayed desktop refresh lost a presentation slot");
+        const auto pause = pane::animationInterval(start,start,start+60*hz,hz,rate,45);
+        check(pause.count == rate/5 && std::abs(start+60*hz - pause.start - hz/5) <= 1,
+              "long still replayed or no transition");
+        check(pane::animationInterval(start,start,start+1,hz,rate,30).count == 0,
+              "two inputs assigned to one output slot");
+    }
     for (int fps : {24, 30, 60, 120, 180}) for (int factor : {1, 2, 4, 8}) {
         pane::FramePacing clock(hz, fps, factor);
         const int64_t step = hz / (fps * factor);
@@ -53,6 +148,20 @@ static void timingTests() {
         }
     }
     pane::FramePacing adaptive(96000,60,1,true);
+    {
+        pane::FramePacing queued(96000,60,1,true);
+        queued.startScheduled(3200,4800,true);
+        check(queued.submitAfter(1600)==3200,"initial headroom");
+        queued.advance(6100); // present finished almost two periods late
+        queued.startScheduled(6110,6400,false);
+        check(queued.submitAfter(1600)>=7300,"DXGI lead caused back-to-back flips");
+        for(int i=1;i<40;i++) {
+            const auto deadline=queued.submitAfter(1600);
+            queued.advance(deadline+4);
+            check(queued.submitAfter(1600)-deadline>=1200,"DXGI interval too short");
+        }
+        check(queued.submitAfter(1600)==3200+40*1600,"backlog left a permanent delay");
+    }
     adaptive.start(10000,false);
     check(adaptive.recover(11800,1,6)==1,"brief delay skipped frame");
     for(int i=0;i<18;++i) {
@@ -164,6 +273,8 @@ using Inputs = std::map<int64_t, Input>;
 struct MissingTrace {};
 
 static void verify(const fs::path& log, const Inputs& inputs, int64_t begin, int64_t end, int factor, int missed) {
+    const int target = factor==9 ? 60 : factor==10 ? 90 : factor==11 ? 120 : factor==13 ? 180 : 0;
+    const int slotLimit = target ? (target+4)/5 : factor;
     std::ifstream stream(log);
     std::string line;
     std::map<int64_t, int> originals;
@@ -183,10 +294,12 @@ static void verify(const fs::path& log, const Inputs& inputs, int64_t begin, int
         int part;
         check(bool(record >> t >> sequence >> part >> captured >> drops), "incomplete frame trace");
         const auto source = inputs.find(sequence);
-        check(source != inputs.end() && captured == source->second.captured && t >= source->second.sent,
+        // The adaptive clock rounds each boundary to the requested FPS grid.
+        const auto tolerance = target ? frequency/target + frequency/30 : 0;
+        check(source != inputs.end() && std::abs(captured - source->second.captured)<=tolerance && t>=source->second.sent,
               "capture timestamp lost");
         check(sequence > lastSequence || (sequence == lastSequence && part > lastPart), "repeated or backwards PTS");
-        check(part >= 0 && part < factor, "invalid interpolation index");
+        check(part >= 0 && part < slotLimit, "invalid interpolation index");
         lastSequence = sequence;
         lastPart = part;
         const auto next = std::next(source);
@@ -218,13 +331,18 @@ static void verify(const fs::path& log, const Inputs& inputs, int64_t begin, int
         return values[(values.size() * 95 - 1) / 100];
     };
     const double input = double(submit.size()) * frequency / (inputs.at(end).captured - inputs.at(begin).captured);
+    const auto expected = target ? 3*target : (end-begin)*factor;
+    if (target) {
+        check(shown >= expected*3/4,"missing adaptive frames");
+        check(shown <= expected+1,"extra adaptive frames");
+    }
     std::cout << std::fixed << std::setprecision(2) << "x" << factor << " input=" << input
               << " fps output=" << (shown - 1.) * frequency / (last - first)
               << " fps p95_ms submit=" << p95(submit) << " present_interval=" << p95(intervals)
               << " age=" << p95(latency) << " missed_input=" << missed << " drops=" << drops
-              << " shown=" << shown << "/" << (end - begin) * factor << '\n';
+              << " shown=" << shown << "/" << expected << '\n';
     if (GetEnvironmentVariableW(L"PANEVANTA_REQUIRE_ALL_FRAMES", nullptr, 0))
-        check(!missed && !drops && shown == (end - begin) * factor, "strict throughput check failed");
+        check(!missed && !drops && shown == expected, "strict throughput check failed");
 }
 
 static void run(HMODULE dll, const fs::path& sdk, const fs::path& log, int fps, int factor, int w, int h) {
@@ -310,7 +428,7 @@ int wmain(int argc, wchar_t** argv) try {
     const int factor = argc > 5 ? std::stoi(argv[5]) : 0;
     const int width = argc > 6 ? std::stoi(argv[6]) : 960;
     const int height = argc > 7 ? std::stoi(argv[7]) : 540;
-    check(fps >= 24 && fps <= 180 && factor >= 0 && factor <= 8 && width > 0 && width <= 8192
+    check(fps >= (factor>=9?6:24) && fps <= 180 && factor >= 0 && factor <= 13 && factor!=12 && width > 0 && width <= 8192
           && height > 0 && height <= 8192, "invalid test parameters");
     LARGE_INTEGER hz;
     QueryPerformanceFrequency(&hz);

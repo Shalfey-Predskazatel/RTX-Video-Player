@@ -51,12 +51,33 @@ type Create = unsafe extern "C" fn(
 type Submit = unsafe extern "C" fn(*mut c_void, *mut c_void, i64, i64, *mut c_char, usize) -> i32;
 type SetHdrPeak = unsafe extern "C" fn(*mut c_void, i32);
 type Destroy = unsafe extern "C" fn(*mut c_void);
+type Motion = unsafe extern "C" fn(*mut c_void, *mut c_void, i32) -> i32;
+type Classify = unsafe extern "C" fn(*const u8, *const u8, u32, u32, i32) -> i32;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Transition {
+    Hold,
+    Motion,
+    Cut,
+}
+
+impl Transition {
+    fn from_native(value: i32) -> Self {
+        match value {
+            0 => Self::Hold,
+            2 => Self::Cut,
+            _ => Self::Motion, // Never discard an input if the probe failed.
+        }
+    }
+}
 
 pub struct EngineApi {
     _library: Library,
     device: CreateDevice,
     create: Create,
     submit: Submit,
+    motion: Motion,
+    classify: Classify,
     set_hdr_peak: SetHdrPeak,
     destroy: Destroy,
     sdk: PathBuf,
@@ -92,12 +113,25 @@ impl EngineApi {
                 device: symbol(&library, b"PaneCreateCaptureDevice\0")?,
                 create: symbol(&library, b"PaneCreateCalibrated\0").map_err(engine_upgrade)?,
                 submit: symbol(&library, b"PaneSubmit\0")?,
+                motion: symbol(&library, b"PaneMotionState\0").map_err(engine_upgrade)?,
+                classify: symbol(&library, b"PaneClassifyRGBA\0").map_err(engine_upgrade)?,
                 set_hdr_peak: symbol(&library, b"PaneSetHdrPeak\0").map_err(engine_upgrade)?,
                 destroy: symbol(&library, b"PaneDestroy\0")?,
                 _library: library,
                 sdk,
             })
         }
+    }
+
+    pub fn classify_rgba(&self, before: &[u8], after: &[u8], w: u32, h: u32, skip: bool) -> Transition {
+        let size = (w as usize).checked_mul(h as usize).and_then(|n| n.checked_mul(4));
+        if w > 32768 || h > 32768 || size != Some(before.len()) || before.len() != after.len() {
+            return Transition::Motion;
+        }
+        // Both input slices are packed RGBA8 and stay alive for this synchronous call.
+        Transition::from_native(unsafe {
+            (self.classify)(before.as_ptr(), after.as_ptr(), w, h, skip.into())
+        })
     }
 
     pub fn capture_device(&self) -> windows::core::Result<IDirect3DDevice> {
@@ -149,9 +183,8 @@ pub struct Engine<'a> {
 }
 
 impl Engine<'_> {
-    pub fn motion(&self, texture:&ID3D11Texture2D)->bool{
-        type Motion=unsafe extern "C" fn(*mut c_void,*mut c_void)->i32;
-        unsafe{self.api._library.get::<Motion>(b"PaneMotion\0").map(|f| f(self.handle,texture.as_raw())!=0).unwrap_or(true)}
+    pub fn motion(&self, texture: &ID3D11Texture2D, skip: bool) -> Transition {
+        Transition::from_native(unsafe { (self.api.motion)(self.handle, texture.as_raw(), skip.into()) })
     }
     pub fn changed(&self, texture: &ID3D11Texture2D) -> bool {
         type Changed = unsafe extern "C" fn(*mut c_void, *mut c_void) -> i32;
@@ -163,6 +196,7 @@ impl Engine<'_> {
         &self,
         input: Option<&ID3D11Texture2D>,
         count: i32,
+        film_phase: i32,
         index: i32,
         size: (u32, u32),
         out: &mut [u8],
@@ -184,12 +218,12 @@ impl Engine<'_> {
             let read = self
                 .api
                 ._library
-                .get::<Read>(b"PaneFileFrame\0")
+                .get::<Read>(if film_phase == 0 { b"PaneFileFrame\0" } else { b"PaneFilmFrame\0" })
                 .map_err(|e| e.to_string())?;
             if read(
                 self.handle,
                 input.map_or(std::ptr::null_mut(), |t| t.as_raw()),
-                count,
+                if film_phase == 0 { count } else { film_phase },
                 index,
                 size.0,
                 size.1,
@@ -214,10 +248,20 @@ impl Engine<'_> {
         sequence: i64,
         time: i64,
     ) -> Result<(), String> {
+        self.send_frame(self.api.submit, texture, sequence, time)
+    }
+
+    pub fn preview_frame(&self, image: &ID3D11Texture2D, sequence: i64, time: i64) -> Result<(), String> {
+        let submit = unsafe { self.api._library.get::<Submit>(b"PanePreview\0") }
+            .map_err(|e| e.to_string())?;
+        self.send_frame(*submit, Some(image), sequence, time)
+    }
+
+    fn send_frame(&self, submit: Submit, texture: Option<&ID3D11Texture2D>, sequence: i64, time: i64) -> Result<(), String> {
         let mut error = [0; 2048];
         let raw = texture.map_or(null_mut(), Interface::as_raw);
         let ok = unsafe {
-            (self.api.submit)(
+            submit(
                 self.handle,
                 raw,
                 sequence,

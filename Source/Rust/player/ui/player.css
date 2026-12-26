@@ -161,6 +161,11 @@ aside section{flex:none}
 .stats small{font-size:11px;color:var(--muted)}
 .stats b{font-size:15px;font-variant-numeric:tabular-nums;white-space:nowrap}
 .stats em{font-size:9px;color:var(--accent);font-style:normal}
+.stats>.vfg-readout{grid-column:1/-1;display:flex;flex-direction:row;align-items:baseline;justify-content:space-between;gap:4px 8px;flex-wrap:wrap;font-size:11px;color:var(--muted);padding:7px 10px}
+.stats>.vfg-readout span{display:inline-flex;align-items:baseline;gap:5px}
+.stats>.vfg-readout b{color:var(--ink);font-size:13px;font-variant-numeric:tabular-nums}
+.stats>.vfg-readout span:first-child b{color:var(--accent)}
+.cinema .stats>.vfg-readout{justify-content:center;gap:6px 16px;padding:4px 8px}
 .metrics>small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cinema .stats{grid-template-columns:repeat(6,minmax(0,1fr));max-width:800px;margin:4px auto}
 .shell button:active:not(:disabled){transform:scale(.97)}

@@ -95,6 +95,18 @@ impl Default for Settings {
 }
 
 impl Settings {
+    // Values below 9 are multipliers (0 selects one based on the display).
+    // Targets use the time between drawings instead of the container rate.
+    pub fn target_rate(self) -> Option<i32> {
+        match self.multiplier {
+            9 => Some(60),
+            10 => Some(90),
+            11 => Some(120),
+            13 => Some(180),
+            _ => None,
+        }
+    }
+
     pub fn normalized(mut self) -> Self {
         let default = Self::default();
         let tone = 0..=100;
@@ -106,7 +118,7 @@ impl Settings {
             };
         }
         correct!(input, [0, 24, 25, 30, 48, 50, 60, 72, 75, 90, 100, 120, 144, 165, 180]);
-        correct!(multiplier, [0, 1, 2, 3, 4, 5, 6, 9]);
+        correct!(multiplier, [0, 1, 2, 3, 4, 5, 6, 9, 10, 11, 13]);
         correct!(height, [0, 1080, 900, 720]);
         correct!(quality, 0..=2);
         correct!(scale, [1.01, 1.25, 1.5, 2.]);
@@ -178,6 +190,8 @@ pub struct Status {
     pub capture_fps: Option<f64>,
     pub duplicates: u64,
     pub present_fps: Option<f64>,
+    pub generated_fps: Option<f64>,
+    pub held_fps: Option<f64>,
     pub latency_ms: Option<f64>,
     pub drops: u64,
     pub resets: u32,
@@ -564,21 +578,39 @@ mod tests {
     #[test]
     #[ignore = "requires a controlled window repainting 12 distinct images per second on NVIDIA"]
     fn live_unique_to_sixty() {
+        test_unique_source(12., 9, 0);
+    }
+
+    #[test]
+    #[ignore = "requires an animated window with a known drawing rate and an NVIDIA GPU"]
+    fn live_adaptive_source() {
+        let option = |name, default| std::env::var(name).ok()
+            .and_then(|v| v.parse::<i32>().ok()).unwrap_or(default);
+        let fps = option("RTX_TEST_DRAWINGS", 12);
+        let mode = option("RTX_TEST_MODE", 10);
+        assert!((6..=24).contains(&fps));
+        assert!([9, 10, 11, 13].contains(&mode));
+        test_unique_source(fps as f64, mode, option("RTX_TEST_QUALITY", 1));
+    }
+
+    fn test_unique_source(fps: f64, multiplier: i32, quality: i32) {
         let source = SourceId {
             screen: false,
             handle: std::env::var("PANEVANTA_TEST_HDR_HWND").unwrap().parse().unwrap(),
         };
         let controller = Controller::new(PathBuf::from(std::env::var_os("PANEVANTA_TEST_PROGRAM").unwrap()), false);
-        let settings = Settings { input: 0, multiplier: 9, quality: 0, sr: false, nr: false, hdr: false, ..Settings::default() };
+        let settings = Settings { input: 0, multiplier, quality, sr: false, nr: false, hdr: false, ..Settings::default() };
+        let target = settings.target_rate().unwrap() as f64;
         controller.toggle(Some(source), settings, 0, true).unwrap();
         let mut samples = vec![];
         for i in 0..20 {
             thread::sleep(Duration::from_millis(500));
             let s = controller.status();
-            println!("{i} {} in={:?} out={:?} dup={} resets={} drops={} {}",s.phase,s.capture_fps,s.present_fps,s.duplicates,s.resets,s.drops,s.message);
+            println!("{i} {} in={:?} out={:?} vfg={:?} held={:?} dup={} resets={} drops={} {}",
+                s.phase,s.capture_fps,s.present_fps,s.generated_fps,s.held_fps,s.duplicates,s.resets,s.drops,s.message);
             if s.phase == "error" { break; }
             if i>=6 && let (Some(a),Some(b))=(s.capture_fps,s.present_fps) {
-                samples.push((a,b));
+                samples.push((a,b,s.generated_fps.unwrap_or_default()));
             }
         }
         let status = controller.status();
@@ -588,9 +620,11 @@ mod tests {
         assert!(samples.len()>=8);
         let input = samples.iter().map(|x| x.0).sum::<f64>() / samples.len() as f64;
         let output = samples.iter().map(|x| x.1).sum::<f64>() / samples.len() as f64;
-        println!("distinct={input:.2}, output={output:.2}");
-        assert!((10.0..14.0).contains(&input));
-        assert!((56.0..63.0).contains(&output));
+        let generated = samples.iter().map(|x| x.2).sum::<f64>() / samples.len() as f64;
+        println!("distinct={input:.2}, output={output:.2}, generated={generated:.2}");
+        assert!((input-fps).abs() < 2.0);
+        assert!(output > target * 0.93 && output < target * 1.05);
+        assert!(generated > (target - fps) * 0.85 && generated < output);
         assert!(status.duplicates > 20);
         assert_eq!(status.resets,0);
     }
@@ -1333,8 +1367,8 @@ fn run(
             })?;
             capture = Some(device);
         }
-        let target60 = request.settings.multiplier == 9;
-        if request.settings.input == 0 && !target60 {
+        let target = request.settings.target_rate();
+        if request.settings.input == 0 && target.is_none() {
             if auto.is_none() && locked == 0 {
                 auto = Some(Automatic::start(program.to_path_buf(), request.source));
             }
@@ -1342,11 +1376,10 @@ fn run(
             auto.take();
             locked = 0;
         }
-        let input = match (request.settings.input, locked) {
-            _ if target60 => 60,
+        let input = target.unwrap_or(match (request.settings.input, locked) {
             (0, 0) => 30,
             (0, rate) | (rate, _) => rate,
-        };
+        });
         let output_display = preview
             .as_ref()
             .map_or(display, |window| win::display(window.monitor_source()));
@@ -1471,7 +1504,7 @@ fn session(pipeline: Pipeline<'_>) -> Result<End> {
         display_hdr: output_display.hdr,
         streamer: preview.is_some(),
         preview: preview.is_some_and(Preview::visible),
-        auto_input: request.settings.input == 0 && factor != 9,
+        auto_input: request.settings.input == 0 && request.settings.target_rate().is_none(),
         cadence_locked: *confirmed_rate != 0,
         resets,
         log: Some(log.to_owned()),
@@ -1767,7 +1800,16 @@ fn session(pipeline: Pipeline<'_>) -> Result<End> {
         }
         let mut texture = engine::texture(&frame.0.Surface().map_err(message)?).map_err(message)?;
         if factor > 1 {
-            let changed = engine.as_ref().unwrap().changed(&texture);
+            let renderer = engine.as_ref().unwrap();
+            let changed = if settings.target_rate().is_some() {
+                let transition = renderer.motion(&texture, true);
+                if transition == engine::Transition::Cut {
+                    nr_pass.reset_history();
+                }
+                transition != engine::Transition::Hold
+            } else {
+                renderer.changed(&texture)
+            };
             // Keep settings changes and asynchronous model completion visible
             // even when the input picture itself hasn't changed.
             if !changed && nr_request == last_nr_request
@@ -1777,7 +1819,7 @@ fn session(pipeline: Pipeline<'_>) -> Result<End> {
                 skipped_holds += 1;
                 previous_tick = tick;
                 last_time = time;
-                engine.as_ref().unwrap().submit(None, 0, 0)?;
+                engine.as_ref().unwrap().submit(None, 0, time)?;
                 continue;
             }
         }
@@ -1819,7 +1861,7 @@ fn session(pipeline: Pipeline<'_>) -> Result<End> {
             // Do not interpolate between raw and NR images, or across a changed NR profile.
             sequence_offset += 1;
         }
-        let sequence = if factor == 9 { captured as i64 + 1 } else { tick - first_tick + 1 - skipped_holds } + sequence_offset;
+        let sequence = if settings.target_rate().is_some() { captured as i64 + 1 } else { tick - first_tick + 1 - skipped_holds } + sequence_offset;
         engine
             .as_ref()
             .unwrap()
@@ -2202,6 +2244,8 @@ impl Drop for Automatic {
 pub(crate) struct Metrics {
     capture: Rate,
     present: Rate,
+    generated: Rate,
+    held: Rate,
     last_qpc: i64,
     last_pts: Option<f64>,
     late: u32,
@@ -2237,41 +2281,51 @@ impl Metrics {
                 if let Some(Ok(drops)) = line.strip_prefix("PANE_DROPS ").map(str::parse::<u64>) {
                     status.drops = status.drops.max(drops);
                 }
-                if let Some(value) = render_sample(line) {
+                if let Some(value) = render_sample(line)
+                    && value.time > self.last_qpc && now - value.time <= frequency * 2
+                {
+                    // A UI poll can span several native ticks. Keep every
+                    // tick for the rate calculation, including the first
+                    // pair after motion resumes.
+                    self.last_qpc = value.time;
+                    status.present_fps = self.present.output(value.time, value.frames);
+                    status.generated_fps = value.generated.and_then(|n| self.generated.output(value.time, n));
+                    status.held_fps = value.held.and_then(|n| self.held.output(value.time, n));
+                    status.drops = status.drops.max(value.drops);
                     sample = Some(value);
                 }
             }
             self.pending.drain(..end);
             sample
         });
-        if self.last_qpc > 0 && now - self.last_qpc > frequency * 2 {
-            status.present_fps = None;
+        // The native renderer emits a sample every 400 ms while presenting
+        // and one final sample on drain. A full second of silence is an
+        // idle picture, not evidence that the last rate is still current.
+        if self.last_qpc > 0 && now - self.last_qpc >= frequency {
+            status.present_fps = Some(0.);
+            status.generated_fps = self.generated.zero_if_known();
+            status.held_fps = self.held.zero_if_known();
             status.latency_ms = None;
+            self.late = 0;
+            return;
         }
-        let Some((frames, time, pts, drops)) = sample else {
+        let Some(RenderSample { time, pts, sequence, timeline, .. }) = sample else {
             return;
         };
-        if now - time > frequency * 2 {
-            status.present_fps = None;
-            status.latency_ms = None;
-            return;
-        }
-        if time <= self.last_qpc {
-            return;
-        }
-        self.last_qpc = time;
-        status.present_fps = self.present.update(time, frames);
-        status.drops = status.drops.max(drops);
         if self.last_pts.is_some_and(|last| pts < last - 0.0001) {
             status.backward_frames += 1;
         }
         self.last_pts = Some(pts);
-        let sequence = 1 + (pts * status.input as f64 + 0.001).floor() as i64;
-        let age = [sequence, sequence - 1].into_iter().find_map(|seq| {
-            let (stored, captured) = times[seq as usize & 1023];
-            (stored == seq && captured > 0)
-                .then_some((time - captured) as f64 * 1000. / frequency as f64)
-        });
+        let sequence = sequence.unwrap_or_else(|| 1 + (pts * status.input as f64 + 0.001).floor() as i64);
+        // A frame at the end of a 167 ms VFG interval is newer than its
+        // anchor by that interval. Using the anchor here used to make the
+        // watchdog restart healthy playback at low drawing rates.
+        let age = timeline.or_else(|| {
+            [sequence, sequence - 1].into_iter().find_map(|seq| {
+                let (stored, captured) = times[seq as usize & 1023];
+                (stored == seq && captured > 0).then_some(captured)
+            })
+        }).map(|captured| (time - captured) as f64 * 1000. / frequency as f64);
         status.latency_ms = age.filter(|age| (0. ..=1500.).contains(age));
         self.late = if age.is_some_and(|ms| ms >= 250.) {
             self.late + 1
@@ -2281,28 +2335,159 @@ impl Metrics {
     }
 }
 
-fn render_sample(line: &str) -> Option<(u64, i64, f64, u64)> {
+#[derive(Debug)]
+struct RenderSample {
+    frames: u64,
+    time: i64,
+    pts: f64,
+    drops: u64,
+    generated: Option<u64>,
+    held: Option<u64>,
+    sequence: Option<i64>,
+    timeline: Option<i64>,
+}
+
+fn render_sample(line: &str) -> Option<RenderSample> {
     let mut fields = line.strip_prefix("PANE_RENDER ")?.split_whitespace();
-    Some((
-        fields.next()?.parse().ok()?,
-        fields.next()?.parse().ok()?,
-        fields.next()?.parse().ok()?,
-        fields.next()?.parse().ok()?,
-    ))
+    Some(RenderSample {
+        frames: fields.next()?.parse().ok()?,
+        time: fields.next()?.parse().ok()?,
+        pts: fields.next()?.parse().ok()?,
+        drops: fields.next()?.parse().ok()?,
+        generated: fields.next().and_then(|v| v.parse().ok()),
+        held: fields.next().and_then(|v| v.parse().ok()),
+        sequence: fields.next().and_then(|v| v.parse().ok()),
+        timeline: fields.next().and_then(|v| v.parse().ok()).filter(|&t| t > 0),
+    })
 }
 
 #[derive(Default)]
 struct Rate(std::collections::VecDeque<(i64, u64)>);
 impl Rate {
+    fn zero_if_known(&self) -> Option<f64> {
+        (!self.0.is_empty()).then_some(0.)
+    }
+
+    fn output(&mut self, time: i64, frames: u64) -> Option<f64> {
+        // A stopped picture should not dilute the next moving interval.
+        let hz = win::frequency();
+        if self.0.back().is_some_and(|&(t, _)| time - t >= hz) {
+            self.0.clear();
+        }
+        self.rate(time, frames, hz, hz / 3)
+    }
+
     fn update(&mut self, time: i64, frames: u64) -> Option<f64> {
         let frequency = win::frequency();
+        self.rate(time, frames, frequency, frequency)
+    }
+
+    fn rate(&mut self, time: i64, frames: u64, frequency: i64, min_span: i64) -> Option<f64> {
+        if self.0.back().is_some_and(|&(t, n)| {
+            time < t || time - t > 2 * frequency || frames < n
+        }) {
+            self.0.clear();
+        }
         self.0.push_back((time, frames));
-        while self.0.len() > 1 && self.0[0].0 < time - frequency * 2 {
+        // Keep the sample straddling a full second. With an 800 ms UI poll
+        // and 400 ms log ticks, blindly truncating at two seconds caused
+        // intermittent empty counters despite continuous presentation.
+        while self.0.len() > 2 && self.0[1].0 <= time - frequency {
             self.0.pop_front();
         }
         let (old_time, old_frames) = self.0[0];
-        (time - old_time >= frequency).then(|| {
+        (time - old_time >= min_span).then(|| {
             frames.saturating_sub(old_frames) as f64 * frequency as f64 / (time - old_time) as f64
         })
+    }
+}
+
+#[cfg(test)]
+mod render_metrics_tests {
+    use super::*;
+
+    #[test]
+    fn idle_picture_clears_old_fps_and_restarts_from_new_samples() {
+        use std::io::Write;
+        let log = std::env::temp_dir().join(format!(
+            "panevanta-idle-{}-{}.log", std::process::id(), win::qpc()
+        ));
+        let hz = win::frequency();
+        let mut f = File::create_new(&log).unwrap();
+        let mut stats = Metrics::default();
+        let mut s = Status::default();
+        let times = [(0i64, 0i64); 1024];
+        let now = win::qpc();
+        // Two ticks were written before the first poll, then the
+        // presentation queue drained while the decoder repeated a still.
+        writeln!(f, "PANE_RENDER 1 {} 0.0 0 0 0 1 0", now-18*hz/10).unwrap();
+        writeln!(f, "PANE_RENDER 25 {} 0.4 0 20 1 4 0", now-14*hz/10).unwrap();
+        stats.read(&log, &mut s, 4, &times);
+        assert_eq!((s.present_fps, s.generated_fps, s.held_fps), (Some(0.), Some(0.), Some(0.)));
+        assert_eq!(s.latency_ms, None);
+        assert_eq!(stats.late, 0);
+        let now = win::qpc();
+        writeln!(f, "PANE_RENDER 26 {} 1.4 0 20 1 5 0", now-2*hz/5).unwrap();
+        writeln!(f, "PANE_RENDER 62 {now} 1.8 2 50 3 9 0").unwrap();
+        stats.read(&log, &mut s, 9, &times);
+        assert!((s.present_fps.unwrap()-90.).abs() < 0.01);
+        assert!((s.generated_fps.unwrap()-75.).abs() < 0.01);
+        assert!((s.held_fps.unwrap()-5.).abs() < 0.01);
+        assert_eq!(s.drops, 2);
+        drop(f);
+        drop(stats);
+        std::fs::remove_file(log).unwrap();
+    }
+
+    #[test]
+    fn generated_slots_do_not_make_the_capture_watchdog_restart() {
+        let log = std::env::temp_dir().join(format!(
+            "panevanta-clock-{}-{}.log", std::process::id(), win::qpc()
+        ));
+        let mut metrics = Metrics::default();
+        let mut status = Status { input: 60, ..Default::default() };
+        let hz = win::frequency();
+        let mut times = [(0i64,0i64);1024];
+        use std::io::Write;
+        let mut log_file=std::fs::File::create_new(&log).unwrap();
+        for n in 1..=4 {
+            let now = win::qpc() - (4-n)*hz/4;
+            times[n as usize] = (n,now-34*hz/100);
+            let slot = now-19*hz/100;
+            writeln!(log_file,"PANE_RENDER {} {now} 1.0 0 0 0 {n} {slot}",n*15).unwrap();
+            metrics.read(&log,&mut status,n as u64,&times);
+            assert_eq!(metrics.late,0);
+            assert!((status.latency_ms.unwrap()-190.).abs()<0.1);
+        }
+        drop(log_file);
+        drop(metrics);
+        std::fs::remove_file(log).unwrap();
+    }
+
+    #[test]
+    fn rolling_rate_survives_uneven_polls_and_resets_after_idle() {
+        let mut rate = Rate::default();
+        let hz = win::frequency();
+        for n in [0_i64, 80, 205, 285, 365, 487, 570, 650, 735, 820] {
+            let fps = rate.update(n * hz / 100, n as u64);
+            if n >= 100 {
+                assert!((fps.unwrap() - 100.).abs() < 0.01);
+            }
+        }
+        assert_eq!(rate.update(13 * hz, 825), None);
+        assert_eq!(rate.update(14 * hz, 825), Some(0.));
+        assert_eq!(rate.update(15 * hz, 1), None);
+    }
+
+    #[test]
+    fn real_generated_held_and_legacy_samples_are_distinguishable() {
+        let adaptive = render_sample("PANE_RENDER 121 2000 2.000 3 82 9 30 1800").unwrap();
+        assert_eq!(adaptive.timeline, Some(1800));
+        assert_eq!(render_sample("PANE_RENDER 1 555 0 0 0 0 1 0").unwrap().timeline, None);
+        let s = render_sample("PANE_RENDER 121 2000 2.000 3 82 9 30").unwrap();
+        assert_eq!((s.frames,s.drops,s.generated,s.held,s.sequence),(121,3,Some(82),Some(9),Some(30)));
+        let old = render_sample("PANE_RENDER 21 1040 0.400 0").unwrap();
+        assert_eq!((old.generated,old.held,old.sequence),(None,None,None));
+        assert!(render_sample("PANE_RENDER 1 555").is_none());
     }
 }

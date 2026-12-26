@@ -2,7 +2,8 @@ use super::*;
 use std::{fs::{self,File,OpenOptions},io::{Write,Read,BufReader,BufRead},os::windows::{process::CommandExt,fs::{OpenOptionsExt,MetadataExt},ffi::OsStrExt},process::{Command,Stdio,ChildStdin},time::{Instant,SystemTime,UNIX_EPOCH},sync::{Arc},thread};
 fn err(e:impl std::fmt::Display)->String{e.to_string()}
 fn root()->R<PathBuf>{
- let path=PathBuf::from(std::env::var_os("LOCALAPPDATA").ok_or("Нет LOCALAPPDATA")?).join("Panevanta/Player/Buffer");
+ let subdir=if env!("CARGO_PKG_VERSION_PRE").is_empty(){"Panevanta/Player/Buffer"}else{"Panevanta/Player/Buffer-Preview"};
+ let path=PathBuf::from(std::env::var_os("LOCALAPPDATA").ok_or("Нет LOCALAPPDATA")?).join(subdir);
  fs::create_dir_all(&path).map_err(err)?;
  if fs::symlink_metadata(&path).map_err(err)?.file_attributes()&1024!=0{return Err("Недопустимая папка буфера".into())}
  Ok(path)
@@ -37,10 +38,12 @@ impl Buffer{
  pub fn blocked(&self)->bool{self.waiting}
  pub fn start(mp:&Core,s:capture::Settings)->R<Self>{
  space()?;
- let source=mp.get("path");if !PathBuf::from(&source).is_file()||source.contains("Panevanta\\Player\\Buffer\\"){return Err("Выберите локальный видеофайл".into())}
+ let source=mp.get("path");
+ let folded=source.replace('/',"\\").to_lowercase();
+ if !PathBuf::from(&source).is_file()||folded.contains("panevanta\\player\\buffer\\")||folded.contains("panevanta\\player\\buffer-preview\\"){return Err("Выберите локальный видеофайл".into())}
  let val=|k:&str|mp.get(k).parse::<f64>().unwrap_or(0.);
  let duration=val("duration");if duration<=0.||val("height")<=0.{return Err("Дождитесь загрузки видео".into())}
- let rate=val("container-fps");let fps=if s.multiplier==1{0}else{let desired=if s.multiplier==9{60.}else{rate*s.multiplier as f64};[30,48,50,60,90,120].into_iter().find(|&n|n as f64>=desired.max(rate)-0.01).unwrap_or(120)};
+ let rate=val("container-fps");let fps=if s.multiplier==1{0}else{let desired=s.target_rate().map(f64::from).unwrap_or(rate*s.multiplier as f64);[30,48,50,60,90,120,180].into_iter().find(|&n|n as f64>=desired.max(rate)-0.01).unwrap_or(180)};
  let h=if s.sr{((val("height")*s.scale as f64).min(4320.)/2.).round() as u32*2}else{0};
  let folder=root()?.join(format!("pv-{}",SystemTime::now().duration_since(UNIX_EPOCH).map_err(err)?.as_nanos()));
  fs::create_dir(&folder).map_err(err)?;

@@ -60,6 +60,7 @@ struct Core {
     closed: bool,
     error: String,
     fx: bool,
+    timing: Option<(capture::Settings, f64)>,
     hold: Option<std::sync::mpsc::Receiver<()>>,
     resume: bool,
 }
@@ -72,6 +73,8 @@ fn c(s: &str) -> CString {
 macro_rules! call{($self:expr,$name:literal,($($ty:ty),*)->$ret:ty,$($arg:expr),*)=>{unsafe{($self.lib.get::<unsafe extern "C" fn($($ty),*)->$ret>($name).unwrap())($($arg),*)}}}
 mod buffer;
 mod direct;
+#[cfg(test)]
+mod live_test;
 mod online;
 mod stream_view;
 fn close_player(app:tauri::AppHandle){
@@ -108,6 +111,7 @@ impl Core {
             closed: false,
             error: String::new(),
             fx: false,
+            timing: None,
             hold: None,
             resume: false,
         };
@@ -163,9 +167,32 @@ impl Core {
         call!(self,b"mpv_free",(*mut c_void)->(),p.cast());
         s
     }
+    fn sync_timing(&mut self, plan: Option<(capture::Settings, f64)>) {
+        let speed = self.get("speed").parse::<f64>().unwrap_or(1.);
+        let (lead, delay) = plan.map(|(s, fps)| direct::timing(s, fps, speed)).unwrap_or_default();
+        let previous_delay = self.get("audio-delay").parse::<f64>().unwrap_or_default();
+        if let Some(renderer) = &self.pipeline { renderer.speed(speed); }
+        let _ = self.cmd(&["set", "video-timing-offset", &lead.to_string()]);
+        let _ = self.cmd(&["set", "audio-delay", &delay.to_string()]);
+        // A paused decoder may already have queued audio with the old delay.
+        // Re-prime only local, seekable audio at exactly the paused position.
+        // Never issue an extra seek on a stream or a running speed change.
+        if delay > 0. && (delay - previous_delay).abs() > 0.05
+            && self.get("pause") == "yes" && self.get("seekable") == "yes"
+            && std::path::Path::new(&self.get("path")).is_absolute()
+            && self.get("aid").parse::<i64>().is_ok()
+            && let Ok(pos) = self.get("time-pos").parse::<f64>()
+            && pos.is_finite() && pos >= 0.
+        {
+            let _ = self.cmd(&["seek", &pos.to_string(), "absolute+exact"]);
+        }
+        self.timing = plan;
+    }
+
     fn poll(&mut self) {
         for _ in 0..80 {
-            let ev = unsafe { &*call!(self,b"mpv_wait_event",(H,f64)->*const Event,self.h(),0.) };
+            let event = call!(self,b"mpv_wait_event",(H,f64)->*const Event,self.h(),0.);
+            let ev = unsafe { &*event };
             match ev.id {
                 0 => break,
                 1 => {
@@ -448,7 +475,7 @@ fn run_control(
             if let Some(p) = &mp.pipeline {
                 p.configure(None, 24., (0, 0));
             }
-            let _ = mp.cmd(&["set", "video-timing-offset", "0"]);
+            mp.sync_timing(None);
             mp.buffer = Some(b)
         }
         "buffer_stop" => {
@@ -474,7 +501,7 @@ fn run_control(
             if let Some(p) = &mp.pipeline {
                 p.configure(None, 24., (0, 0));
             }
-            let _ = mp.cmd(&["set", "video-timing-offset", "0"]);
+            mp.sync_timing(None);
             let agent = v["agent"]
                 .as_str()
                 .filter(|a| {
@@ -529,7 +556,7 @@ fn run_control(
             mp.pending_audio = None;
             mp.hold = None;
             mp.resume = false;
-            let _ = mp.cmd(&["set", "video-timing-offset", "0"]);
+            mp.sync_timing(None);
             if let Some(p) = &mp.pipeline {
                 p.configure(None, 24., (0, 0));
             }
@@ -543,6 +570,7 @@ fn run_control(
         }
         "pause" if mp.get("eof-reached") == "yes" => {
             mp.cmd(&["seek", "0", "absolute"])?;
+            if let Some(renderer) = &mp.pipeline { renderer.refresh(false); }
             mp.cmd(&["set", "pause", "no"])?
         }
         "color_mode" => {
@@ -598,7 +626,7 @@ fn run_control(
         "online_seek" => {
             mp.cmd(&["seek", &value, "absolute+keyframes"])?;
             if let Some(p) = &mp.pipeline {
-                p.refresh()
+                p.refresh(mp.get("pause") == "yes")
             }
         }
         "seek" => {
@@ -610,12 +638,16 @@ fn run_control(
                 mp.cmd(&["seek", &value, "absolute+exact"])?;
             }
             if let Some(p) = &mp.pipeline {
-                p.refresh()
+                p.refresh(mp.get("pause") == "yes")
             }
         }
-        "volume" | "speed" => mp.cmd(&["set", &action, &value])?,
+        "volume" => mp.cmd(&["set", &action, &value])?,
+        "speed" => {
+            mp.cmd(&["set", "speed", &value])?;
+            mp.sync_timing(mp.timing);
+        }
         "off" => {
-            let _ = mp.cmd(&["set", "video-timing-offset", "0"]);
+            mp.sync_timing(None);
             mp.error.clear();
             if let Some(p) = &mp.pipeline {
                 mp.hold = Some(p.configure(None, 24., (0, 0)));
@@ -625,10 +657,9 @@ fn run_control(
         "apply" => {
             let mut s = settings.ok_or("Нет настроек")?.validated()?;
             s.streamer = false;
-            let p = mp
-                .pipeline
-                .as_ref()
-                .ok_or("Прямой вывод D3D11 недоступен. Оставлено обычное воспроизведение.")?;
+            if mp.pipeline.is_none() {
+                return Err("Прямой вывод D3D11 недоступен. Оставлено обычное воспроизведение.".into());
+            }
             if mp.get("width").is_empty() {
                 return Err("Дождитесь открытия видео".into());
             }
@@ -636,18 +667,14 @@ fn run_control(
             if !s.sr && !s.nr && !s.hdr && s.multiplier == 1 {
                 return Err("Выберите эффект".into());
             }
-            let offset = if s.multiplier != 1 {
-                (1.0_f64 / fps.max(1.0)).min(0.10)
-            } else {
-                0.
-            };
-            let _ = mp.cmd(&["set", "video-timing-offset", &offset.to_string()]);
             if mp.hold.is_none() || mp.get("pause") != "yes" {
                 mp.resume = mp.get("pause") != "yes";
                 if mp.resume {
                     mp.cmd(&["set", "pause", "yes"])?;
                 }
             }
+            mp.sync_timing(Some((s, fps)));
+            let p = mp.pipeline.as_ref().unwrap();
             let extents = (
                 mp.get("dwidth").parse().unwrap_or(0),
                 mp.get("dheight").parse().unwrap_or(0),
@@ -682,6 +709,7 @@ fn run_control(
                 .unwrap_or_default();
             if mp.hold.is_none() && !st.error.is_empty() {
                 mp.error = st.error.clone();
+                if mp.timing.is_some() { mp.sync_timing(None); }
                 mp.fx = false;
             }
             let phase = if mp.hold.is_some() {
@@ -727,7 +755,7 @@ fn run_control(
                 );
             }
             return Ok(
-                json!({"cache":cache,"seeking":mp.get("seeking"),"name":mp.get("filename"),"time":mp.get("time-pos"),"duration":mp.get("duration"),"ended":mp.get("eof-reached")=="yes","paused":if mp.hold.is_some()&&mp.resume{"no".to_string()}else{mp.get("pause")},"volume":mp.get("volume"),"mute":mp.get("mute"),"speed":mp.get("speed"),"audio":mp.get("aid"),"sub":mp.get("sid"),"width":mp.get("dwidth"),"height":mp.get("dheight"),"codec":mp.get("video-codec"),"hw":mp.get("hwdec-current"),"fx":mp.fx,"phase":phase,"message":st.message,"sourceFps":mp.get("container-fps"),"drops":mp.get("decoder-frame-drop-count"),"sync":mp.get("avsync"),"duplicates":st.duplicates,"inputFps":st.fps,"fps":st.output,"hdr":st.hdr,"error":mp.error}),
+                json!({"cache":cache,"seeking":mp.get("seeking"),"name":mp.get("filename"),"time":mp.get("time-pos"),"duration":mp.get("duration"),"ended":mp.get("eof-reached")=="yes","paused":if mp.hold.is_some()&&mp.resume{"no".to_string()}else{mp.get("pause")},"volume":mp.get("volume"),"mute":mp.get("mute"),"speed":mp.get("speed"),"audio":mp.get("aid"),"sub":mp.get("sid"),"width":mp.get("dwidth"),"height":mp.get("dheight"),"codec":mp.get("video-codec"),"hw":mp.get("hwdec-current"),"fx":mp.fx,"phase":phase,"message":st.message,"sourceFps":mp.get("container-fps"),"drops":mp.get("decoder-frame-drop-count"),"sync":mp.get("avsync"),"duplicates":st.duplicates,"inputFps":st.fps,"fps":st.output,"generatedFps":st.generated,"heldFps":st.held,"renderDrops":st.drops,"hdr":st.hdr,"error":mp.error}),
             );
         }
         _ => return Err("Неизвестное действие".into()),

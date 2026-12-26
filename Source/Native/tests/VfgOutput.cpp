@@ -24,7 +24,7 @@ int wmain(int argc, wchar_t** argv) try {
               quality = _wtoi(argv[6]), n = _wtoi(argv[7]);
     const bool pq = _wtoi(argv[5]) != 0;
     if (width < 320 || width > 4096 || height < 180 || height > 2160 ||
-        factor < 2 || factor > 6 || quality < 0 || quality > 2 || n < 1 || n > 1000)
+        factor < 2 || factor > maxFrames || quality < 0 || quality > 2 || n < 1 || n > 1000)
         throw std::runtime_error("Invalid arguments");
     ComPtr<ID3D11Device> device;
     ComPtr<ID3D11DeviceContext> context;
@@ -39,8 +39,8 @@ int wmain(int argc, wchar_t** argv) try {
     std::vector<CUgraphicsResource> resources;
     ComPtr<ID3D11Buffer> staging;
     Compute compute;
-    Settings settings{width, height, 30, factor, quality};
-    compute.Setup(adapter.Get(), settings, width, height, argv[1]);
+    Settings settings{width, height, 30, std::min(factor, sdkMultiplier), quality};
+    compute.Setup(adapter.Get(), settings, width, height, argv[1], false);
     D3D11_BUFFER_DESC d{};
     d.ByteWidth = width * height * 4;
     for (size_t i = 0; i < buffers.size(); ++i) {
@@ -55,7 +55,7 @@ int wmain(int argc, wchar_t** argv) try {
     const auto length = size_t(width) * height;
     auto generate = [&](int set, bool timed) {
         compute.Generate(resources[set], resources[1 - set],
-            std::span(resources.data() + 2 + set * count, count), width, height, pq);
+            std::span(resources.data() + 2 + set * count, count), width, height, pq, true);
         // For pixel checks, D3D11 must be able to consume the unmapped buffer
         // without an extra producer-side synchronization. Time completed work.
         if (timed) cu(compute.cuStreamSynchronizeP(compute.stream), "CUDA completion");
