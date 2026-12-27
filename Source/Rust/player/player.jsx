@@ -32,7 +32,7 @@ function Choice({label,k,items,settings,set}){
  const panel=React.useContext(Panel),value=settings[k];
  return <div className="choice"><small>{label}</small><button onClick={()=>panel({title:label,items,value,choose:v=>set(k,v)})}>{items.find(([v])=>v===value)?.[1]}<ChevronDown/></button></div>
 }
-const keys=[['Ctrl + O','Открыть файл'],['Ctrl + L','Открыть ссылку'],['Пробел','Пауза / продолжить'],['← / →','Перемотать 10 с'],['↑ / ↓','Громкость ±5%'],['M','Отключить звук'],['F','Полный экран'],['C','Вписать / заполнить'],['Z','Масштаб'],['X','Авто под экран'],['+ / −','Масштаб ±10%'],['0','Вписать целиком'],['A','Аудиодорожка'],['S','Субтитры'],['V','Скорость'],['I','Статистика'],['B','Подсветка'],['R','Эффекты RTX'],['F1','Горячие клавиши'],['Esc','Закрыть список / выйти']]
+const keys=[['Ctrl + O','Открыть файл'],['Ctrl + L','Открыть ссылку'],['Пробел','Пауза / продолжить'],['← / →','Перемотать 10 с'],['Shift + ← / →','Перемотать 1 с'],['↑ / ↓','Громкость ±5%'],['M','Отключить звук'],['F','Полный экран'],['C','Вписать / заполнить'],['Z','Масштаб'],['X','Авто под экран'],['+ / −','Масштаб ±10%'],['0','Вписать целиком'],['A','Аудиодорожка'],['S','Субтитры'],['V','Скорость'],['I','Статистика'],['B','Подсветка'],['R','Эффекты RTX'],['F1','Горячие клавиши'],['Esc','Закрыть список / выйти']]
 const speeds=[.5,.75,1,1.25,1.5,1.75,2].map(x=>[x,x+'×'])
 function App(){
 const [language, setLanguage] = useState(() => localStorage.uiLanguage === "en" ? "en" : "ru");
@@ -414,7 +414,7 @@ if(!cache&&e.code==='KeyR')execute(active?'off':'apply','',prefs)
 if(!e.target.closest('input')&&['ArrowDown','ArrowUp'].includes(e.code)){e.preventDefault();setVolume((gain.current.target??volume)+(e.code==='ArrowUp'?5:-5))}
 if(e.code==='Space'){e.preventDefault();if(!cache?.waiting){cue(paused?'play':'pause');execute('pause')}}
 if(e.code==='KeyF'&&!e.repeat)wide();
-if(!e.target.closest('input')&&(e.code==='ArrowRight'||e.code==='ArrowLeft'))jump(e.code==='ArrowRight'?10:-10)};
+if(!e.target.closest('input,textarea,[contenteditable=true]')&&!e.ctrlKey&&!e.metaKey&&(e.code==='ArrowRight'||e.code==='ArrowLeft')){e.preventDefault();jump((e.code==='ArrowRight'?1:-1)*(e.shiftKey?1:10))}};
 window.onkeydown=key;return ()=>window.onkeydown=null});
 function set(k,v){
  const n={...prefs,[k]:v};

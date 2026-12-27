@@ -1,3 +1,17 @@
+# RTX Video Player 0.11.1
+
+## English
+
+- Click the frame breakdown to switch between percentages and FPS for source, generated and held frames. These are presentation counts, not a measure of unique drawings.
+- Shift + Left or Right seeks one second. The arrow keys alone still seek ten seconds. Fixed keyboard shortcuts immediately after opening a video and volume changes during fast dragging.
+- Updated the glass panels, controls and installer. Refined the handling of single-frame compression noise after fast motion.
+
+## Русский
+
+- Нажмите на строку состава кадров, чтобы переключаться между процентами и FPS. Счётчики показывают исходные, сгенерированные и удержанные кадры. Число показов может отличаться от числа уникальных рисунков.
+- Shift и стрелки влево или вправо перематывают видео на одну секунду. Без Shift шаг остаётся десять секунд. Исправлена обработка горячих клавиш при открытии видео и громкости при быстром перемещении ползунка.
+- Обновлены стеклянные панели, кнопки и установщик. Уточнено распознавание кратковременного шума сжатия после быстрого движения.
+
 # RTX Video Player 0.11.0
 
 ## English

@@ -230,3 +230,18 @@ test("fullscreen keeps gain and ignores Alt+Tab or a focus loss during animation
   assert.deepEqual(calls.filter(c=>c.action==="fullscreen").map(c=>c.value),["true","false"]);
   await wait(55);
 });
+
+test("fine seek uses one second and frame mix switches units",async t=>{
+  const {w,d,one,calls}=await start(t,"en");
+  const key=(code,shiftKey)=>d.body.dispatchEvent(new w.KeyboardEvent("keydown",{code,shiftKey,bubbles:true,cancelable:true}));
+  key("ArrowRight",true);
+  assert.equal(+calls.find(x=>x.action==="seek").value,20);
+  key("KeyI",false);
+  await until(()=>d.querySelector(".frame-key"));
+  const values=()=>[...d.querySelectorAll(".frame-key strong")].map(x=>x.textContent);
+  one(".frame-key").click();
+  await until(()=>values()[0]==="12.0 FPS");
+  assert.deepEqual(values(),["12.0 FPS","46.5 FPS","1.5 FPS"]);
+  one(".frame-key").click();
+  await until(()=>values()[0]==="20%");
+});

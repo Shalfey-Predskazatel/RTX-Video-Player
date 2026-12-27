@@ -114,3 +114,10 @@
 }
 
 html[data-window=tray] body #root .pv-tray {scrollbar-width:none; padding-block:8px}
+html body .frame-mix button.frame-key {
+  width:100%; min-height:24px; padding:3px 4px; border:0; border-radius:9px;
+  color:inherit; background:transparent; box-shadow:none; cursor:pointer;
+  font-variant-numeric:tabular-nums; transform:none; justify-content:space-between;
+}
+html body .frame-mix button.frame-key:hover {background:color-mix(in srgb,currentColor 9%,transparent)}
+html body .frame-mix button.frame-key:focus-visible {outline:2px solid var(--accent)}

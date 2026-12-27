@@ -2254,7 +2254,7 @@ dependencies = [
 
 [[package]]
 name = "rtx-video-player"
-version = "0.11.1-dev.1"
+version = "0.11.1"
 dependencies = [
  "libloading 0.8.9",
  "semver",
