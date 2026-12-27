@@ -32,7 +32,7 @@ function Choice({label,k,items,settings,set}){
  const panel=React.useContext(Panel),value=settings[k];
  return <div className="choice"><small>{label}</small><button onClick={()=>panel({title:label,items,value,choose:v=>set(k,v)})}>{items.find(([v])=>v===value)?.[1]}<ChevronDown/></button></div>
 }
-const keys=[['Ctrl + O','Открыть файл'],['Ctrl + L','Открыть ссылку'],['Пробел','Пауза / продолжить'],['← / →','Перемотать 10 с'],['Shift + ← / →','Перемотать 1 с'],['↑ / ↓','Громкость ±5%'],['M','Отключить звук'],['F','Полный экран'],['C','Вписать / заполнить'],['Z','Масштаб'],['X','Авто под экран'],['+ / −','Масштаб ±10%'],['0','Вписать целиком'],['A','Аудиодорожка'],['S','Субтитры'],['V','Скорость'],['I','Статистика'],['B','Подсветка'],['R','Эффекты RTX'],['F1','Горячие клавиши'],['Esc','Закрыть список / выйти']]
+const keys=[['Ctrl + O','Открыть файл'],['Ctrl + L','Открыть ссылку'],['Пробел','Пауза / продолжить'],['← / →','Перемотать 10 с'],['Shift + ← / →','Перемотать 1 с'],['Ctrl + ← / →','Перемотать 1 мин'],['↑ / ↓','Громкость ±5%'],['M','Отключить звук'],['F','Полный экран'],['C','Вписать / заполнить'],['Z','Масштаб'],['X','Авто под экран'],['+ / −','Масштаб ±10%'],['0','Вписать целиком'],['A','Аудиодорожка'],['S','Субтитры'],['V','Скорость'],['I','Статистика'],['B','Подсветка'],['R','Эффекты RTX'],['F1','Горячие клавиши'],['Esc','Закрыть список / выйти']]
 const speeds=[.5,.75,1,1.25,1.5,1.75,2].map(x=>[x,x+'×'])
 function App(){
 const [language, setLanguage] = useState(() => localStorage.uiLanguage === "en" ? "en" : "ru");
@@ -393,6 +393,11 @@ if(e.target.closest('input[type=url]')&&e.code!=='Escape')return
 if(e.repeat&&['Escape','F1','KeyI','KeyB','KeyM','KeyR','KeyA','KeyS','KeyV','KeyO','KeyL','Space'].includes(e.code)){e.preventDefault();return}
 if(e.ctrlKey&&e.code==='KeyL'){e.preventDefault();linkPanel();return}
 if(e.code==='Escape'&&panel){menu(null);return}
+if(e.ctrlKey&&!e.metaKey&&!e.shiftKey&&live&&!panel&&
+   !e.target.closest('input,textarea,select,[contenteditable]')&&
+   (e.code==='ArrowRight'||e.code==='ArrowLeft')){
+ e.preventDefault();jump(e.code==='ArrowRight'?60:-60);return
+}
 if(e.ctrlKey&&e.code!=='KeyO'||e.altKey||e.metaKey)return;
 if(e.code==='F1'){e.preventDefault();help();return}
 if(e.code==='Escape'&&full){wide();return}

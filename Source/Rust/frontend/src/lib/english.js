@@ -34,6 +34,7 @@ export const english = {
   "Пробел": "Space",
   "Пауза / продолжить": "Pause / resume",
   "Перемотать 1 с": "Seek 1 second",
+  "Перемотать 1 мин": "Seek 1 minute",
   "Перемотать 10 с": "Seek 10 seconds",
   "Громкость ±5%": "Volume ±5%",
   "Отключить звук": "Mute",

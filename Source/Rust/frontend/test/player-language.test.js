@@ -242,6 +242,24 @@ test("fine seek uses one second and frame mix switches units",async t=>{
   one(".frame-key").click();
   await until(()=>values()[0]==="12.0 FPS");
   assert.deepEqual(values(),["12.0 FPS","46.5 FPS","1.5 FPS"]);
+  assert.equal(w.localStorage.frameMixUnits,"fps");
+  key("KeyI",false);
+  await until(()=>!d.querySelector(".frame-key"));
+  key("KeyI",false);
+  await until(()=>values()[0]==="12.0 FPS");
   one(".frame-key").click();
   await until(()=>values()[0]==="20%");
+  assert.equal(w.localStorage.frameMixUnits,"percent");
+});
+
+test("minute seek respects editing, modifiers and playback bounds",async t=>{
+  const {w,d,calls}=await start(t,"en");
+  const key=(target,code,extra={})=>target.dispatchEvent(new w.KeyboardEvent("keydown",{code,ctrlKey:true,bubbles:true,cancelable:true,...extra}));
+  const seeks=()=>calls.filter(c=>c.action==="seek").map(c=>+c.value);
+  key(d.querySelector("input"),"ArrowLeft");
+  key(d.body,"ArrowLeft",{altKey:true});
+  assert.deepEqual(seeks(),[]);
+  key(d.body,"ArrowRight");
+  key(d.body,"ArrowRight");
+  assert.deepEqual(seeks(),[79,98]);
 });

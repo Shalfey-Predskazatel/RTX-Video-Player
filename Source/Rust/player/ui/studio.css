@@ -121,3 +121,13 @@ html body .frame-mix button.frame-key {
 }
 html body .frame-mix button.frame-key:hover {background:color-mix(in srgb,currentColor 9%,transparent)}
 html body .frame-mix button.frame-key:focus-visible {outline:2px solid var(--accent)}
+
+html body .frame-mix button.frame-key {
+  display:grid; grid-template-columns:repeat(3,minmax(0,1fr)) 31px;
+  align-items:center; gap:3px; padding:4px 0; font-size:11px; line-height:1.4;
+}
+.frame-mix .frame-key span {display:grid;grid-template-columns:6px auto;justify-content:center;gap:2px 2px}
+.frame-mix .frame-key strong {grid-column:1/-1;text-align:center;font-size:12px}
+.frame-key small {display:grid; padding:2px; border-radius:10px; background:color-mix(in srgb,currentColor 8%,transparent)}
+.frame-key small b {font-weight:600;font-family:inherit;font-size:10px;line-height:16px;text-align:center;border-radius:8px}
+.frame-key small .chosen {background:var(--ink);color:var(--bg,var(--canvas))}
