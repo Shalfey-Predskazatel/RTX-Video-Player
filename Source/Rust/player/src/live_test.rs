@@ -12,6 +12,24 @@ fn param<T: std::str::FromStr>(key: &str, fallback: T) -> T {
         .unwrap_or(fallback)
 }
 
+
+// A renderer can still be active while a disk or GPU stall has stopped
+// playback. Validate elapsed media time as well as native presentation counts.
+fn timing_ok(wall: f64, media: f64, speed: f64, worst_poll_gap: f64) -> bool {
+    wall > 0. && media > 0. && speed > 0.
+        && (media / speed - wall).abs() <= 0.75
+        && worst_poll_gap <= 0.75
+}
+
+#[test]
+fn rejects_stalled_playback_even_with_a_healthy_last_fps_sample() {
+    assert!(timing_ok(59.93, 59.916, 1., 0.092));
+    assert!(timing_ok(30., 60., 2., 0.105));
+    assert!(!timing_ok(64.29, 22.75, 1., 0.08));
+    assert!(!timing_ok(60., 59.9, 1., 1.6));
+    assert!(!timing_ok(60., f64::NAN, 1., 0.1));
+}
+
 #[test]
 #[ignore = "requires libmpv, D3D11, an NVIDIA runtime and a local test clip"]
 fn live_cadence() {
@@ -138,6 +156,10 @@ fn live_cadence() {
         win::frequency()
     );
     let mut tag = String::new();
+    let mut last_poll = 0.;
+    let mut worst_poll_gap = 0.0_f64;
+    let strict = param("RTX_TEST_STRICT", 0) != 0;
+    let timing;
     loop {
         thread::sleep(Duration::from_millis(50));
         mp.poll();
@@ -145,6 +167,8 @@ fn live_cadence() {
         assert!(st.error.is_empty(), "direct renderer {}", st.error);
         assert!(mp.error.is_empty(), "mpv {}", mp.error);
         let elapsed = started.elapsed().as_secs_f64();
+        worst_poll_gap = worst_poll_gap.max(elapsed - last_poll);
+        last_poll = elapsed;
         if assert_still {
             // The test clip holds one drawing between 12.0 and 14.25 s.
             if (13.5..14.25).contains(&elapsed) && st.fps == 0.
@@ -208,6 +232,8 @@ fn live_cadence() {
                 st.frames,
                 st.duplicates
             ));
+            let media = mp.get("time-pos").parse::<f64>().unwrap_or(f64::NAN) - start;
+            timing = timing_ok(elapsed, media, speed, worst_poll_gap);
             assert!(st.active && st.frames > 1, "not processing");
             break;
         }
@@ -220,6 +246,11 @@ fn live_cadence() {
     std::fs::copy(&log, "live.log").unwrap();
     let _ = std::fs::remove_file(log);
     println!("RESULT {tag}");
+    println!("TIMING worst_poll_gap={worst_poll_gap:.3} ok={timing}");
+    if strict {
+        assert!(!scrub && seek == 0. && pause_for == 0., "strict timing needs uninterrupted playback");
+        assert!(timing, "playback stalled or diverged from media time: {tag}");
+    }
     if assert_still {
         assert!(saw_idle, "statistics did not settle on a still drawing");
         assert!(saw_recovery, "generation counter failed to resume");

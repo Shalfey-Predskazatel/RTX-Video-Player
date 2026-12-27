@@ -52,7 +52,7 @@ type Submit = unsafe extern "C" fn(*mut c_void, *mut c_void, i64, i64, *mut c_ch
 type SetHdrPeak = unsafe extern "C" fn(*mut c_void, i32);
 type Destroy = unsafe extern "C" fn(*mut c_void);
 type Motion = unsafe extern "C" fn(*mut c_void, *mut c_void, i32) -> i32;
-type Classify = unsafe extern "C" fn(*const u8, *const u8, u32, u32, i32) -> i32;
+type Classify = unsafe extern "C" fn(*const u8, *const u8, u32, u32, i32, *mut i32) -> i32;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Transition {
@@ -114,7 +114,7 @@ impl EngineApi {
                 create: symbol(&library, b"PaneCreateCalibrated\0").map_err(engine_upgrade)?,
                 submit: symbol(&library, b"PaneSubmit\0")?,
                 motion: symbol(&library, b"PaneMotionState\0").map_err(engine_upgrade)?,
-                classify: symbol(&library, b"PaneClassifyRGBA\0").map_err(engine_upgrade)?,
+                classify: symbol(&library, b"PaneClassifyTimedRGBA\0").map_err(engine_upgrade)?,
                 set_hdr_peak: symbol(&library, b"PaneSetHdrPeak\0").map_err(engine_upgrade)?,
                 destroy: symbol(&library, b"PaneDestroy\0")?,
                 _library: library,
@@ -123,14 +123,15 @@ impl EngineApi {
         }
     }
 
-    pub fn classify_rgba(&self, before: &[u8], after: &[u8], w: u32, h: u32, skip: bool) -> Transition {
+    pub fn classify_rgba(&self, before: &[u8], after: &[u8], w: u32, h: u32, skip: bool, burst: &mut i32) -> Transition {
         let size = (w as usize).checked_mul(h as usize).and_then(|n| n.checked_mul(4));
         if w > 32768 || h > 32768 || size != Some(before.len()) || before.len() != after.len() {
+            *burst = 0;
             return Transition::Motion;
         }
         // Both input slices are packed RGBA8 and stay alive for this synchronous call.
         Transition::from_native(unsafe {
-            (self.classify)(before.as_ptr(), after.as_ptr(), w, h, skip.into())
+            (self.classify)(before.as_ptr(), after.as_ptr(), w, h, skip.into(), burst)
         })
     }
 

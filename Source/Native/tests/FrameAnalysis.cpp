@@ -53,9 +53,38 @@ static void fileTests() {
         pair.thumb[i]=col(i%32,i/32)|(col((i*71)%23,(i*211)%17)<<16);
     check(!pair.zoom(),"unrelated pattern");
     const auto a=square(24);
+    int burst=1;
+    auto timed=[&](const Image& b,bool skip=true) {
+        return pane::classifyRGBA(reinterpret_cast<const uint8_t*>(a.data()),
+            reinterpret_cast<const uint8_t*>(b.data()),w,h,skip,nullptr,&burst);
+    };
+    auto ringingAfterPan=a;
+    for(int y=16;y<48;y++) for(int x=112;x<144;x++) ringingAfterPan[y*w+x]+=0x050505;
+    check(timed(ringingAfterPan)==Transition::Hold,"post-pan compression noise");
+    check(timed(ringingAfterPan)==Transition::Motion,"do not chain suppression");
+    burst=1;
+    check(timed(square(25))==Transition::Motion,"one-pixel motion after pan");
+    burst=1;
+    check(timed(ringingAfterPan,false)==Transition::Motion && !burst,"skip override resets history");
     auto noise=a;
     for(unsigned i=0;i<noise.size();++i)
         if ((i*11)%23<7) noise[i]^=0x010101;
+    // Exercise both the vector prefilter and the scalar edge tiles.
+    // None of these thin contours touches the sparse sampling grid.
+    for(unsigned x : {15u,w-2}) {
+        auto stripe=a;
+        for(auto& px:stripe) px^=0xff000000u;
+        check(classify(a,stripe)==Transition::Hold,"ignore alpha-only changes");
+        for(unsigned j=0;j<5;++j) stripe[(h-6+j)*w+x]=0xffdddddd;
+        check(classify(a,stripe)==Transition::Hold,"five isolated bright pixels");
+        stripe[(h-1)*w+x]=0xffdddddd;
+        check(classify(a,stripe)==Transition::Motion,"edge of partial final row");
+        stripe=a;
+        for(unsigned j=0;j<6;++j) stripe[(10+j)*w+x]=0xffdddddd;
+        check(classify(a,stripe)==Transition::Motion,"six-pixel contour at tile edge");
+        for(unsigned j=0;j<6;++j) stripe[(10+j)*w+x]=0xff3c3c3c;
+        check(classify(a,stripe)==Transition::Hold,"zero mass at threshold");
+    }
     check(classify(a,a)==Transition::Hold,"exact duplicate");
     check(classify(a,a,false)==Transition::Motion,"explicitly disabled skip");
     check(classify(a,noise)==Transition::Hold,"codec noise");
@@ -129,6 +158,13 @@ static void gpuTests(HMODULE dll, bool hdr) {
         const auto a=square(24);
         check(probe(a)==Transition::Motion,"first frame");
         check(probe(a)==Transition::Hold,"GPU hold");
+        check(probe(Image(w*h,0xffffffff))==Transition::Cut,"flash");
+        check(probe(a)==Transition::Cut,"return from flash");
+        auto noise=a;
+        for(int y=16;y<48;y++) for(int x=112;x<144;x++) noise[y*w+x]+=0x050505;
+        check(probe(noise)==Transition::Hold,"post-flash noise");
+        check(probe(noise)==Transition::Motion,"guard expires after one frame");
+        check(probe(a,false)==Transition::Motion,"restore anchor");
         auto block=a;
         for (int j=0;j<4;++j)
             for (int i=0;i<4;++i) block[(24+j)*w+32+i]=0xff626262;

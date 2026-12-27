@@ -4,6 +4,9 @@
 #include <array>
 #include <cstdint>
 #include <cstdlib>
+#if defined(_M_X64) || defined(__x86_64__)
+#include <emmintrin.h>
+#endif
 
 namespace pane {
 enum class Transition : int { Hold, Motion, Cut };
@@ -12,7 +15,7 @@ enum class Transition : int { Hold, Motion, Cut };
 // The CPU exporter uses the same palette and decision rule on decoded RGBA.
 struct Evidence {
     static constexpr unsigned bins = 1024;
-    unsigned active{}, energy{}, soft{}, different{}, stationary{}, localized{}, samples{}, reserved{};
+    unsigned active{}, energy{}, soft{}, different{}, stationary{}, localized{}, samples{}, strongTiles{};
     std::array<unsigned, bins> before{}, after{};
     // Sum the centres of blocks that changed strongly in opposite directions.
     // A small subject can leave the frame on one side and another can appear
@@ -107,7 +110,15 @@ struct Evidence {
             || (mad >= 105 && stable < .12);
     }
 
-    bool moving() const {
+    bool compressionNoise() const {
+        // Do not turn low-amplitude block noise on a held drawing into
+        // motion. A displaced edge or a coherent pan overrides this test.
+        return samples && !localized && stationary==samples &&
+               energy*10ull<=samples*16ull && active*6ull<samples &&
+               soft*4ull<samples && strongTiles==0;
+    }
+    bool moving(bool strong=false) const {
+        if (strong && compressionNoise()) return false;
         return localized || active > std::max(1u,samples/90) || soft > std::max(2u,samples/24);
     }
 };
@@ -117,7 +128,9 @@ static_assert(sizeof(Evidence)==(14+2*Evidence::bins+Evidence::cols*Evidence::ro
 // intermediate image is needed. Refine possible holds at pixel resolution
 // so a moving line inside one tile isn't lost to a global average.
 inline Transition classifyRGBA(const unsigned char* previous, const unsigned char* current,
-                               unsigned w, unsigned h, bool skip, Evidence* detail = nullptr) {
+                               unsigned w, unsigned h, bool skip, Evidence* detail = nullptr, int* burst = nullptr) {
+    const bool strong = burst && *burst && skip;
+    if (burst) *burst=0;
     if (!previous || !current || w<16 || h<16) return Transition::Motion;
     Evidence e;
     const size_t stride = size_t(w)*4;
@@ -153,6 +166,7 @@ inline Transition classifyRGBA(const unsigned char* previous, const unsigned cha
                 region.x+=std::min(x+8,w-1)*256/w;
                 region.y+=cy*256/h;
             }
+            e.strongTiles+=mean>=10;
             e.energy+=mean;
             e.stationary+=mean<14;
             e.active+=hard>=4;
@@ -160,6 +174,7 @@ inline Transition classifyRGBA(const unsigned char* previous, const unsigned cha
         }
     }
     if (detail) *detail=e;
+    if (burst && skip && e.samples && e.energy>20ull*e.samples) *burst=1;
     if (e.cut()) {
         if(w<512 || h<288) return Transition::Cut;
         for(unsigned y=0;y<18;++y) for(unsigned x=0;x<32;++x) {
@@ -175,11 +190,29 @@ inline Transition classifyRGBA(const unsigned char* previous, const unsigned cha
         }
         if(!e.zoom()) return Transition::Cut;
     }
-    if (!skip || e.moving()) return Transition::Motion;
+    if (!skip || e.moving(strong)) return Transition::Motion;
     // Sparse sampling can hit a single ringing edge many times. A local
     // displacement must be confirmed at full resolution, as in MotionRGB.
     for (unsigned y=0;y<h;y+=16) {
         for (unsigned x=0;x<w;x+=16) {
+#if defined(_M_X64) || defined(__x86_64__)
+            // Skip the exact mass loop only when the weighted RGB difference
+            // cannot exceed 12 at any pixel. Ignore alpha, as the scalar path
+            // does. Use unaligned loads and never read across a row boundary.
+            if (x+16<=w && y+16<=h) {
+                __m128i maximum=_mm_setzero_si128();
+                for(unsigned j=0;j<16;++j) {
+                    const size_t off=size_t(y+j)*stride+size_t(x)*4;
+                    for(unsigned k=0;k<64;k+=16) {
+                        auto a=_mm_loadu_si128(reinterpret_cast<const __m128i*>(previous+off+k));
+                        auto b=_mm_loadu_si128(reinterpret_cast<const __m128i*>(current+off+k));
+                        maximum=_mm_max_epu8(maximum,_mm_or_si128(_mm_subs_epu8(a,b),_mm_subs_epu8(b,a)));
+                    }
+                }
+                const auto excess=_mm_subs_epu8(maximum,_mm_set1_epi32(int(0xff0c0c0cu)));
+                if (_mm_movemask_epi8(_mm_cmpeq_epi8(excess,_mm_setzero_si128()))==0xffff) continue;
+            }
+#endif
             unsigned mass=0, edges=0;
             for (unsigned j=y;j<y+16 && j<h;++j) {
                 for (unsigned i=x;i<x+16 && i<w;++i) {

@@ -747,6 +747,7 @@ fn run(program: &Path, j: Job) -> R<PathBuf> {
                 reader.read_exact(&mut raw).map_err(err)?;
             }
             let mut previous = std::sync::Arc::new(Vec::new());
+            let mut burst = 0;
             loop {
                 if CANCEL.load(Ordering::Acquire) {
                     return Err("Экспорт отменён".into());
@@ -758,9 +759,10 @@ fn run(program: &Path, j: Job) -> R<PathBuf> {
                 // Compare against the last accepted drawing, not the last decoded
                 // frame. This prevents a slow pan from disappearing cumulatively.
                 let transition = if skip_repeats && !photo && raw == *previous {
+                    burst = 0;
                     Transition::Hold
                 } else if !previous.is_empty() && (vfg || s.nr) {
-                    classifier.classify_rgba(&previous, &raw, iw, ih, vfg && skip_repeats)
+                    classifier.classify_rgba(&previous, &raw, iw, ih, vfg && skip_repeats, &mut burst)
                 } else {
                     Transition::Motion
                 };

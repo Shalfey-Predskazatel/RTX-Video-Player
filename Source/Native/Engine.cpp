@@ -362,6 +362,7 @@ void measureMotion(uint3 pos,uint lane,bool scRGB){
     InterlockedAdd(packed[region+1],min(pos.x+8,w-1)*256/w);
     InterlockedAdd(packed[region+2],min(pos.y+8,h-1)*256/h);
  }
+ if(mean>=10)InterlockedAdd(packed[7],1);
  InterlockedAdd(packed[1],mean);
  InterlockedAdd(packed[6],1);
  if(mean<14)InterlockedAdd(packed[4],1);
@@ -1381,6 +1382,7 @@ public:
     ComPtr<ID3D11ShaderResourceView> anchorView;
     ComPtr<ID3D11Buffer> flag, flagCPU;
     ComPtr<ID3D11UnorderedAccessView> flagView;
+    bool strongMotion=false;
     bool sceneCut=false, exactAnchor=false, submittedAnchor=false, matchesAnchor=false;
 #ifdef PANEVANTA_PROFILE
     std::ofstream timingLog;
@@ -1439,9 +1441,13 @@ public:
             // retry. A high-quality VFG pass may itself take over 20 ms.
             // A timeout must never freeze a new drawing in place.
             const auto start = qpc();
-            const auto limit = start + (pacedGeneration
-                ? (s.quality == 2 ? frequency * 36 / 1000 : frequency / 100)
-                : frequency / 400);
+            // One short GPU spike must not change the cut/hold decision.
+            // Cap the extra wait below half a 24 Hz input period. At high
+            // output rates the presenter gets priority over repeat checks.
+            const int waitMs = pacedGeneration
+                ? (s.quality == 2 ? 36 : std::clamp(1000 / std::max(1,s.fps), 10, 16))
+                : 5;
+            const auto limit = start + frequency * waitMs / 1000;
 #ifdef PANEVANTA_PROFILE
             if (!timingLog.is_open() && GetEnvironmentVariableW(L"PANE_PROBE",nullptr,0)) {
                 timingLog.open("motion.csv",std::ios::trunc);
@@ -1454,7 +1460,7 @@ public:
 #ifdef PANEVANTA_PROFILE
                     if(timingLog.is_open()) timingLog << qpc() << ",-1,0,0,0,0,0\n";
 #endif
-                    ctx->CopyResource(anchorRGB.Get(),input);return true;
+                    strongMotion=false;ctx->CopyResource(anchorRGB.Get(),input);return true;
                 }
                 multi->Leave();
                 lock.unlock();
@@ -1469,11 +1475,12 @@ public:
         else evidence.different=*static_cast<UINT*>(m.pData);
         ctx->Unmap(flagCPU.Get(),0);
         sceneCut = motion && evidence.cut() && !evidence.zoom();
-        bool changed = !skip || sceneCut || (motion ? evidence.moving() : evidence.different!=0);
+        bool changed = !skip || sceneCut || (motion ? evidence.moving(strongMotion) : evidence.different!=0);
 #ifdef PANEVANTA_PROFILE
         if(timingLog.is_open()) timingLog << qpc() << ',' << changed << ',' << evidence.energy
             << ',' << evidence.active << ',' << evidence.soft << ',' << evidence.localized << ',' << sceneCut << '\n';
 #endif
+        strongMotion = motion && skip && changed && evidence.samples && evidence.energy>20ull*evidence.samples;
         exactAnchor = motion && !evidence.different;
         matchesAnchor = exactAnchor || changed;
         if(changed) ctx->CopyResource(anchorRGB.Get(),input);
@@ -1675,6 +1682,11 @@ extern "C" __declspec(dllexport) int PaneMotionState(Engine* engine,ID3D11Textur
         if (!engine->Changed(texture,true,skip!=0)) return int(pane::Transition::Hold);
         return int(engine->sceneCut ? pane::Transition::Cut : pane::Transition::Motion);
     } catch (...) { return -1; }
+}
+// The decoder owns the one-step history, including when several jobs run.
+extern "C" __declspec(dllexport) int PaneClassifyTimedRGBA(const unsigned char* a,const unsigned char* b,
+                                                      unsigned width,unsigned height,int skip,int* burst) {
+    return int(pane::classifyRGBA(a,b,width,height,skip!=0,nullptr,burst));
 }
 extern "C" __declspec(dllexport) int PaneClassifyRGBA(const unsigned char* a,const unsigned char* b,
                                                     unsigned width,unsigned height,int skip) {
