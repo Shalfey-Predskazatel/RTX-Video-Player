@@ -1,0 +1,116 @@
+/* R10 folded-light scene. Sample the window, never the film or its native surface. */
+@media (forced-colors:none) and (prefers-contrast:no-preference) and (prefers-reduced-transparency:no-preference) {
+  html[data-palette] {
+    --studio-scene:url("./optics/plate-dark.webp");
+    --studio-veil:rgb(24 12 33 / .18);
+    --studio-face:rgb(42 25 57 / .66);
+    --studio-solid:rgb(38 23 50 / .91);
+    --studio-wash:rgb(221 175 255 / .08);
+    --studio-rim:#d6cbff55;
+    --studio-glint:#ffffff57;
+    --studio-depth:#0f031b47;
+    --studio-sheen:linear-gradient(149deg,#ffffff16,transparent 28%,transparent 69%,#dacaff0e);
+    --studio-edge:inset 0 1px 1px var(--studio-glint),inset 0 -1px 1px #9998ff26,0 6px 16px var(--studio-depth);
+    --studio-print:linear-gradient(var(--studio-veil),var(--studio-veil)),var(--studio-scene) center/100% 100% no-repeat;
+  }
+  html[data-palette][data-theme=light] {
+    --studio-scene:url("./optics/plate-light.webp");
+    --studio-veil:#ffffff24;
+    --studio-face:rgb(255 254 255 / .67);
+    --studio-solid:rgb(255 253 255 / .94);
+    --studio-wash:#ffffff66;
+    --studio-rim:#725d903d;
+    --studio-glint:#fff;
+    --studio-depth:#3321411c;
+    --studio-sheen:linear-gradient(148deg,#ffffff91,transparent 36%,transparent 70%,#fdfaff38);
+  }
+  html[data-palette=mono][data-effects=on] {
+    --studio-face:rgb(30 30 32 / .76);
+    --studio-solid:rgb(31 31 33 / .95);
+    --studio-wash:#ffffff0d;
+    --studio-rim:#ffffff36;
+    --studio-veil:#1919199c;
+    --studio-depth:#0003;
+    --studio-sheen:linear-gradient(142deg,#ffffff12,transparent 34%,#ffffff04);
+    --studio-edge:inset 0 1px 1px var(--studio-glint),0 6px 16px var(--studio-depth);
+  }
+  html[data-palette=mono][data-theme=light] {
+    --studio-face:#ffffffbb;
+    --studio-solid:#fffffff5;
+    --studio-wash:#ffffff63;
+    --studio-rim:#14141430;
+    --studio-veil:#ffffff56;
+    --studio-depth:#0001;
+  }
+  html[data-palette]:not([data-effects=off]) {
+    & body:has(.shell:not(.cinema)), & #root:has(> .pv-app) {
+      background:var(--studio-print);
+    }
+    & #root > .pv-app {background:transparent}
+    & .shell:not(.cinema) :is(header,.deck,aside section,.stage:not(.playing)),
+    & :is(.pv-titlebar,.pv-card,.pv-dialog,.pv-select-menu,.pv-reopen-notice) {
+      background:var(--studio-sheen),var(--studio-face);
+      border-color:var(--studio-rim);
+      box-shadow:var(--studio-edge);
+    }
+    & .shell:not(.cinema) .stage:not(.playing) {
+      background-color:color-mix(in srgb,var(--studio-face) 56%,transparent);
+      box-shadow:inset 0 0 0 1px var(--studio-rim),var(--studio-edge);
+    }
+    /* Fullscreen controls sit outside the video surface. */
+    & .shell.cinema .deck, & .shell.cinema.chooser aside {
+      background:var(--studio-sheen),linear-gradient(var(--studio-face),var(--studio-face)),var(--studio-scene) center 84%/100% auto no-repeat var(--bg);
+      border-color:var(--studio-rim);
+      box-shadow:inset 0 1px 1px var(--studio-glint);
+    }
+    & .shell.cinema.chooser aside section {
+      background:var(--studio-sheen),var(--studio-face);
+      border-color:var(--studio-rim);
+      box-shadow:var(--studio-edge);
+    }
+    /* Only stationary surfaces use live displacement. Lists keep compositor scrolling. */
+    & .shell:not(.cinema) header, & .pv-titlebar {
+      backdrop-filter:blur(3px) saturate(115%) url("#pv-bar-lens") !important;
+      border-radius:36px;
+    }
+    & .shell:not(.cinema) .deck {
+      backdrop-filter:blur(3px) url("#pv-panel-lens");
+    }
+    & .pv-dialog {
+      backdrop-filter:blur(14px) url("#pv-panel-lens") !important;
+    }
+    & :is(.pv-dialog,.pv-select-menu,.pv-tooltip,.pv-reopen-notice) {
+      background-color:var(--studio-solid);
+    }
+    & :is(.pv-effect,.pv-stream-mode,.pv-metric,.exp-section,.pv-tray-effects,.pv-session-hero),
+    & .shell :is(.stats>div,.buffer-card) {
+      background:var(--studio-sheen),var(--studio-wash);
+      border-color:var(--studio-rim);
+    }
+    & .shell :is(header,.transport,.mix,.choice,.options,.mode) button:not([aria-pressed=true],.play,.row,.active),
+    & :is(.pv-glass,.pv-select,.pv-status-chip,.pv-icon-frame):not(.pv-primary) {
+      border-color:var(--studio-rim);
+      box-shadow:inset 0 1px 1px var(--studio-glint),inset 0 -1px 2px var(--studio-wash),0 3px 8px var(--studio-depth);
+    }
+    & .shell :is(header,.transport,.mode,.mix,.choice) button:enabled:hover,
+    & :is(.pv-glass,.pv-select):enabled:hover {
+      border-color:color-mix(in srgb,var(--accent) 58%,var(--studio-rim));
+      box-shadow:inset 0 1px 1px var(--studio-glint),0 4px 11px var(--studio-depth);
+    }
+  }
+  html[data-window]:not([data-effects=off]) body #root :is(.pv-tray,.pv-compact) {
+    background:var(--studio-sheen),linear-gradient(var(--studio-face),var(--studio-face)),var(--studio-print) !important;
+    border-color:var(--studio-rim);
+    box-shadow:inset 0 1px 1px var(--studio-glint);
+  }
+  html[data-palette=mono][data-effects=on] :is(#root:has(> .pv-app),.pv-compact,.pv-tray) {
+    background-blend-mode:normal,luminosity;
+    background-color:var(--canvas) !important;
+  }
+  html[data-window][data-palette=mono][data-effects=on] body #root :is(.pv-tray,.pv-compact) {
+    background-blend-mode:normal,normal,normal,luminosity !important;
+    background-color:var(--canvas) !important;
+  }
+}
+
+html[data-window=tray] body #root .pv-tray {scrollbar-width:none; padding-block:8px}

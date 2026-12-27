@@ -387,7 +387,7 @@ const videoDrop=win.listen('video-file-drop',({payload:path})=>{
 const timer=setInterval(()=>{if(opened.current)poll()},400);
 return ()=>{clearInterval(timer);videoDrop.then(f=>f())}
 },[]);
-useEffect(()=>{const key=e=>{
+React.useLayoutEffect(()=>{const key=e=>{
 if(e.altKey||e.code==='Tab'||e.code==='AltLeft'||e.code==='AltRight'||e.isComposing)return
 if(e.target.closest('input[type=url]')&&e.code!=='Escape')return
 if(e.repeat&&['Escape','F1','KeyI','KeyB','KeyM','KeyR','KeyA','KeyS','KeyV','KeyO','KeyL','Space'].includes(e.code)){e.preventDefault();return}
