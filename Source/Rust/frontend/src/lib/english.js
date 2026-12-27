@@ -1,5 +1,9 @@
 // English UI strings keyed by the Russian source text. Numbered parameters carry runtime values.
 export const english = {
+  "Состав вывода": "Frame breakdown",
+  "Исходные": "Original",
+  "Включить звуки": "Enable interface sounds",
+  "Выключить звуки": "Disable interface sounds",
   "Обработка": "Processing",
   "Низкое": "Low",
   "Среднее": "Medium",

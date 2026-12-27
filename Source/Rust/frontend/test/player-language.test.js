@@ -22,7 +22,7 @@ async function until(predicate) {
   assert.fail("Player did not reach expected UI state");
 }
 
-async function start(t,language,savedSkip,savedProfile) {
+async function start(t,language,savedSkip,savedProfile,gain) {
   const view=new JSDOM('<html lang="ru"><body><div id="root"></div></body></html>',{
     pretendToBeVisual:true,url:"https://player.invalid/",runScripts:"outside-only",
   });
@@ -45,10 +45,10 @@ async function start(t,language,savedSkip,savedProfile) {
         if(name==="release_check")return {current:"0.10.0",latest:"0.10.1",bytes:5000,portable:true,supported:true};
         return;
       }
-      calls.push({action,value});
+      calls.push({action,value});if(action==="volume"&&gain)return gain.set(value);
       if(action==="init")return {path:"C:/Sample/Видео.mkv"};
       if(action==="status")return {name:"Видео.mkv",audio:"2",sub:"3",time:19,duration:98,
-        speed:"1.25",volume:"64",width:1920,height:1080,phase:"running",paused:"no",fx:true,
+        speed:"1.25",volume:gain?.current??"64",width:1920,height:1080,phase:"running",paused:"no",fx:true,
         message:"Прямая обработка · D3D11",fps:60,inputFps:12,sourceFps:"24",duplicates:41,
         drops:"2",renderDrops:3,generatedFps:46.5,heldFps:1.5};
       if(action==="tracks")return [{id:"2",kind:"audio",title:"Оригинал",lang:"ru",codec:"aac"}];
@@ -159,4 +159,74 @@ test("saved English restores menus and keeps the original track name",async t=>{
   await until(()=>d.body.textContent.includes("Оригинал"));
   assert.match(one(".options").textContent,/Audio track/);
   assert.match(one(".options").textContent,/Оригинал/);
+});
+
+test("dragging volume keeps the latest value while native writes are busy",async t=>{
+  let release;
+  const values=[];
+  const gain={current:"64",async set(value){
+    values.push(value);
+    if(values.length===1)await new Promise(r=>release=r);
+    this.current=value;
+  }};
+  const {w,d,one}=await start(t,"en",undefined,undefined,gain);
+  const drag=value=>{
+    const slider=one(".mix input");
+    Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype,"value").set.call(slider,String(value));
+    slider.dispatchEvent(new w.Event("input",{bubbles:true}));
+  };
+  drag(33);drag(27);drag(22);
+  await until(()=>one(".mix output").textContent==="22%");
+  await wait(435);
+  assert.equal(one(".mix output").textContent,"22%");
+  assert.deepEqual(values,["33"]);
+  release();
+  await until(()=>w.localStorage.play_volume==="22");
+  assert.deepEqual(values,["33","22"]);
+  assert.equal(d.querySelector(".mix input").value,"22");
+});
+
+test("press and hold only toggles once and sound can be switched on again",async t=>{
+  const {w,d,one,calls}=await start(t,"en");
+  for(const code of ["KeyM","Space","KeyI"]){
+    for(const repeat of [false,true,true]){
+      d.body.dispatchEvent(new w.KeyboardEvent("keydown",{code,repeat,bubbles:true,cancelable:true}));
+    }
+  }
+  await until(()=>d.querySelector(".frame-key"));
+  assert.deepEqual([...d.querySelectorAll(".frame-key strong")].map(x=>x.textContent),["20%","78%","2%"]);
+  for(const name of ["mute","pause"])assert.equal(calls.filter(x=>x.action===name).length,1);
+  one('[data-cue="sound"]').click();
+  await until(()=>d.querySelector('[data-cue="soundOn"]'));
+  one('[data-cue="soundOn"]').click();
+  await until(()=>d.querySelector('[data-cue="sound"]'));
+  assert.deepEqual(calls.filter(x=>x.action==="cue").slice(-2).map(x=>x.value),["sound","soundOn"]);
+});
+
+test("fullscreen keeps gain and ignores Alt+Tab or a focus loss during animation",async t=>{
+  const {w,d,one,calls}=await start(t,"en");
+  let focused=true,cancelled=0,animations=0;
+  d.hasFocus=()=>focused;
+  w.Element.prototype.animate=()=>{animations++;return {finished:wait(20),cancel(){cancelled++}}};
+  const button=one('[data-cue="fullscreen"]');
+  d.body.dispatchEvent(new w.KeyboardEvent('keydown',{altKey:true,code:'Tab',bubbles:true}));
+  button.click();focused=false;
+  await wait(70);
+  assert.equal(animations,3);
+  assert.equal(cancelled,3);
+  assert.equal(calls.filter(c=>c.action==="fullscreen").length,0);
+  assert.equal(calls.filter(c=>c.value==="full").length,0);
+  focused=true;button.click();
+  await until(()=>d.querySelector(".cinema-volume input"));
+  const gain=one(".cinema-volume input");
+  Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype,"value").set.call(gain,"37");
+  gain.dispatchEvent(new w.Event("input",{bubbles:true}));
+  await until(()=>w.localStorage.play_volume==="37");
+  assert.equal(one(".cinema-volume output").textContent,"37%");
+  await wait(65);
+  button.click();
+  await until(()=>!d.querySelector(".cinema-volume input"));
+  assert.equal(one(".mix output").textContent,"37%");
+  assert.deepEqual(calls.filter(c=>c.action==="fullscreen").map(c=>c.value),["true","false"]);
+  await wait(55);
 });

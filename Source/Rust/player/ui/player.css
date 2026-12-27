@@ -246,3 +246,20 @@ aside .display-light input{flex:1;min-width:0}
 .shell button::after{background:radial-gradient(ellipse 93px 66px at var(--spot-x,50%) var(--spot-y,50%),rgba(255,255,255,.37),transparent 82%)}
 .shell :is(button,header,.deck,aside section,.metrics)[data-lit]::after{opacity:1;transition-duration:0ms}
 html[data-theme=light] .shell [data-lit]::after{background:radial-gradient(ellipse 110px 76px at var(--spot-x) var(--spot-y),#b873f13d,#fff7 40%,transparent 85%)}
+
+.stats>.frame-mix{display:block;background:none;box-shadow:none;grid-column:1/-1;min-width:0;padding:8px 3px 4px;color:var(--muted);font:inherit}
+.frame-band,.frame-key{display:flex;align-items:center}
+.frame-band{height:6px;border-radius:20px;overflow:hidden;background:color-mix(in srgb,var(--muted) 14%,transparent);box-shadow:inset 0 1px 2px #0001}
+.frame-band i,.frame-key span:before{background:var(--ink);flex:none}
+.frame-band i{height:100%;transition:width 210ms ease-out}
+.frame-key{justify-content:space-between;gap:4px 8px;flex-wrap:wrap;font-size:11px;line-height:1.45;margin-top:6px}
+.frame-key span{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+.frame-key span:before{content:"";width:6px;height:6px;border-radius:50%}
+.frame-band i:nth-child(2),.frame-key span:nth-child(2):before{background:var(--accent)}
+.frame-band i:nth-child(3),.frame-key span:nth-child(3):before{background:color-mix(in srgb,var(--muted) 46%,transparent)}
+.frame-key strong{font-variant-numeric:tabular-nums;color:var(--ink);font-weight:600}
+[data-effects=off] .frame-band i{transition:none}
+@media(prefers-reduced-motion:reduce){.frame-band i{transition:none}}
+
+.frame-key strong{min-width:3.1ch;text-align:right}
+.frame-band i:nth-child(2){background-image:linear-gradient(to bottom,#ffffff30,transparent)}

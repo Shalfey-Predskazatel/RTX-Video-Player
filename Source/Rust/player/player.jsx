@@ -1,6 +1,7 @@
 import { tr, localize, isEnglish, useUiLanguage } from "../frontend/src/lib/i18n.js";
 import {useGlass} from '../frontend/src/lib/glass.js'
 import {useReleases,UpdateIcon,ReleasePanel} from "../frontend/src/lib/releases.jsx";
+import {FrameMix} from "../frontend/src/lib/FrameMix.jsx";
 import React,{useEffect,useState,useRef} from 'react';
 import {createRoot} from 'react-dom/client';
 import {ClipboardPaste,ListVideo,Play,Pause,Rewind,FastForward,FolderOpen,Maximize,Volume2,VolumeX,Subtitles,AudioLines,Film,Layers,Scan,Sun,Moon,Sparkles,Minus,X,MonitorPlay,SlidersHorizontal,ChevronDown} from 'lucide-react';
@@ -46,7 +47,7 @@ useGlass(true,'.shell button,.shell header,.shell .deck,.shell aside section,.sh
 const [panel,panelSet]=useState(null),[stats,stat]=useState(false),[glow,light]=useState(localStorage.ambient==='true'),[sound,bell]=useState(localStorage.sounds!=='false')
 const transitioning=useRef(false),hoverAt=useRef(0),request=useRef(0)
 function menu(next){request.current++;panelSet(next)}
-function cue(type){if(sound&&!testing.current)cmd('cue',type).catch(()=>{})}
+function cue(type){if((sound||type==='soundOn')&&!testing.current)cmd('cue',type).catch(()=>{})}
 useEffect(()=>{if(!testing.current)localStorage.ambient=glow},[glow])
 useEffect(()=>{localStorage.sounds=sound},[sound])
 function speed(){menu({title:tr("Скорость"),items:speeds,value:+m.speed||1,choose:v=>execute('speed',v)})}
@@ -216,18 +217,39 @@ useEffect(()=>{
 },[live,m?.width,m?.cache])
 const zoomControls=<><Icon label={tr("Масштаб · Z")} className="zoom-value" onClick={zoomMenu} disabled={!live}>{cover?tr("Авто"):zoom+'%'}<ChevronDown/></Icon><Icon label={tr("Авто под экран · X")} className="auto-screen" onClick={autoScreen} disabled={!live}><Scan/>{tr("Авто под экран")}</Icon></>
 useEffect(()=>{cmd('ambient',glow&&full&&!cover).catch(()=>{})},[glow,full,cover])
-const wide=async()=>{if(transitioning.current||document.hidden)return;transitioning.current=true;menu(null);cue('full')
-const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches
-const bars=[...document.querySelectorAll('header,.deck,aside')],next=()=>new Promise(r=>requestAnimationFrame(r))
-try{
- if(!reduce)await Promise.all(bars.map((el,i)=>el.animate([{opacity:1,transform:'none'},{opacity:0,transform:['translateY(-10px)','translateY(10px)','translateX(10px)'][i]}],{duration:115,easing:'ease-in',fill:'forwards'}).finished))
- if(!document.hasFocus())return
- await cmd('fullscreen',!full);fullscreen(!full);await next();await next()
-} catch(e){error(String(e))}
-finally{
- transitioning.current=false;window.dispatchEvent(new Event('resize'))
- bars.forEach((el,i)=>{el.getAnimations().forEach(a=>a.cancel());if(!reduce)el.animate([{opacity:0,transform:['translateY(-10px)','translateY(10px)','translateX(10px)'][i]},{opacity:1,transform:'none'}],{duration:245,easing:'cubic-bezier(.17,.8,.24,1)'})})
-}};
+const transitionFx=useRef([]);
+const wide=async()=>{
+ if(transitioning.current||document.hidden||!document.hasFocus())return;
+ transitioning.current=true;menu(null);
+ const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+ const bars=[...document.querySelectorAll('header,.deck,aside')];
+ const next=()=>new Promise(r=>requestAnimationFrame(r));
+ const offset=['translateY(-8px)','translateY(8px)','translateX(8px)'];
+ const clear=()=>{transitionFx.current.forEach(a=>a.cancel());transitionFx.current=[]};
+ let changed=false;
+ try{
+  clear();
+  if(!reduce){
+   transitionFx.current=bars.map((el,i)=>el.animate(
+    [{opacity:1,transform:'none'},{opacity:0,transform:offset[i]}],
+    {duration:105,easing:'ease-in',fill:'forwards'}));
+   await Promise.all(transitionFx.current.map(a=>a.finished));
+  }
+  if(document.hidden||!document.hasFocus())return;
+  await cmd('fullscreen',!full);
+  changed=true;fullscreen(!full);cue('full');
+  await next();await next();
+ }catch(e){if(e?.name!=='AbortError')error(String(e))}
+ finally{
+  clear();transitioning.current=false;
+  window.dispatchEvent(new Event('resize'));
+  if(changed&&!reduce&&!document.hidden&&document.hasFocus()){
+   transitionFx.current=bars.map((el,i)=>el.animate(
+    [{opacity:0,transform:offset[i]},{opacity:1,transform:'none'}],
+    {duration:205,easing:'cubic-bezier(.17,.8,.24,1)'}));
+  }
+ }
+};
 useEffect(()=>{
  let alive=true;const refresh=()=>win.isMaximized?.().then(v=>{if(alive)document.documentElement.dataset.flat=String(v||full)}).catch(()=>{})
  refresh();window.addEventListener('resize',refresh);return()=>{alive=false;window.removeEventListener('resize',refresh)}
@@ -264,6 +286,30 @@ useEffect(()=>{
  cmd('color_mode',vivid&&!m.hdr?'vivid':'natural').catch(e=>error(String(e)))
 },[live,m?.name,m?.hdr,vivid])
 const active=!!m?.fx,working=useRef(false);
+// Only the last requested gain matters while the native player is busy.
+// Keep the slider under the pointer even if an earlier status arrives late.
+const gain=useRef({revision:0,writing:false,target:null}),[draftGain,previewGain]=useState(null);
+const volume=draftGain??(+m?.volume||0);
+async function setVolume(value){
+ const state=gain.current;
+ if(!Number.isFinite(+value))return;
+ state.target=Math.min(100,Math.max(0,Math.round(+value)));
+ state.revision++;previewGain(state.target);
+ if(state.writing)return;
+ state.writing=true;
+ try{
+  for(;;){
+   const target=state.target, revision=state.revision;
+   try{await cmd('volume',target)}
+   catch(e){if(revision!==state.revision)continue;throw e}
+   if(revision!==state.revision)continue;
+   if(!testing.current)localStorage.play_volume=String(target);
+   show(prev=>prev?{...prev,volume:String(target)}:prev);
+   break;
+  }
+ }catch(e){error(String(e))}
+ finally{state.writing=false;state.target=null;previewGain(null)}
+}
 React.useLayoutEffect(()=>{
  const stage=viewport.current;
  let raf;
@@ -286,12 +332,15 @@ React.useLayoutEffect(()=>{
 },[live,m?.width,m?.height,full,cover,zoom,!!panel,stats]);
 const execute=async(a,v,s)=>{try{error('');await cmd(a,v,s)
 if(!testing.current){
- if(a==='volume'||a==='speed')localStorage['play_'+a]=String(v)
+ if(a==='speed')localStorage['play_'+a]=String(v)
  if(a==='mute'){const state=await cmd('status');if(state?.mute)localStorage.play_mute=state.mute}
  if(a==='apply'||a==='off')localStorage.play_mode=a
 }
 await poll() }catch(e){error(a==='online_sub'?tr("Сайт не отдал субтитры. Выберите другую дорожку или повторите позже."):a==='online_voice'?tr("Не удалось загрузить аудиодорожку. Попробуйте другую."):String(e))}};
-const poll=async()=>{if(working.current)return;working.current=true;try{const next=await cmd('status');
+const poll=async()=>{if(working.current)return;working.current=true;try{
+const revision=gain.current.revision, changing=gain.current.writing;
+const next=await cmd('status');
+if(next&&(changing||revision!==gain.current.revision||gain.current.writing))delete next.volume;
 if(next?.cache){next.name=next.cache.name;next.duration=next.cache.duration;if(next.cache.waiting||next.cache.loading)next.time=next.cache.target}
 const w=watchSeek.current
 if(w&&next&&lastStream.current){
@@ -311,7 +360,11 @@ if(next&&pending.current?.sent){
  const p=pending.current
  if((next.seeking!=='yes'&&Math.abs(+next.time-p.target)<1.8)||performance.now()>p.deadline){pending.current=null;seek(null)}
 }
-show(prev=>prev&&next&&Object.keys(next).every(k=>next[k]===prev[k])?prev:next)}catch(e){error(String(e))}finally{working.current=false}};
+show(prev=>{
+ if(!prev||!next)return next;
+ if(!('volume' in next))next.volume=prev.volume;
+ return Object.keys(next).length===Object.keys(prev).length&&Object.keys(next).every(k=>next[k]===prev[k])?prev:next
+})}catch(e){error(String(e))}finally{working.current=false}};
 async function restoreAudio(){
  if(testing.current)return
  const {play_speed:s,play_volume:v,play_mute:u}=localStorage
@@ -337,6 +390,7 @@ return ()=>{clearInterval(timer);videoDrop.then(f=>f())}
 useEffect(()=>{const key=e=>{
 if(e.altKey||e.code==='Tab'||e.code==='AltLeft'||e.code==='AltRight'||e.isComposing)return
 if(e.target.closest('input[type=url]')&&e.code!=='Escape')return
+if(e.repeat&&['Escape','F1','KeyI','KeyB','KeyM','KeyR','KeyA','KeyS','KeyV','KeyO','KeyL','Space'].includes(e.code)){e.preventDefault();return}
 if(e.ctrlKey&&e.code==='KeyL'){e.preventDefault();linkPanel();return}
 if(e.code==='Escape'&&panel){menu(null);return}
 if(e.ctrlKey&&e.code!=='KeyO'||e.altKey||e.metaKey)return;
@@ -345,20 +399,20 @@ if(e.code==='Escape'&&full){wide();return}
 if(e.target.closest('select,input[type=number]'))return;
 if(e.code==='Space'&&e.target.closest('button')&&e.target.matches(':focus-visible'))return;
 if(e.ctrlKey&&e.code==='KeyO'){e.preventDefault();open();return}
-if(e.code==='KeyI'){menu(null);stat(v=>!v)}
+if(e.code==='KeyI'){cue(stats?'statsOff':'stats');menu(null);stat(v=>!v)}
 if(e.code==='KeyC'&&!e.repeat)toggleFit()
 if(e.code==='KeyZ'&&!e.repeat)zoomMenu()
 if(e.code==='KeyX'&&!e.repeat)autoScreen()
 if(['Equal','NumpadAdd','Minus','NumpadSubtract','Digit0','Numpad0'].includes(e.code)){e.preventDefault();applyZoom(e.code.endsWith('0')?100:zoom+(['Equal','NumpadAdd'].includes(e.code)?10:-10))}
-if(e.code==='KeyB')light(v=>!v)
+if(e.code==='KeyB'){cue(glow?'off':'on');light(v=>!v)}
 if(!live)return;
 if(e.code==='KeyA')tracks('aid')
 if(e.code==='KeyS')tracks('sid')
 if(e.code==='KeyV')speed()
 if(e.code==='KeyM')execute('mute')
 if(!cache&&e.code==='KeyR')execute(active?'off':'apply','',prefs)
-if(!e.target.closest('input')&&['ArrowDown','ArrowUp'].includes(e.code)){e.preventDefault();execute('volume',Math.max(0,Math.min(100,+m.volume+(e.code==='ArrowUp'?5:-5))))}
-if(e.code==='Space'){e.preventDefault();if(!cache?.waiting)execute('pause')}
+if(!e.target.closest('input')&&['ArrowDown','ArrowUp'].includes(e.code)){e.preventDefault();setVolume((gain.current.target??volume)+(e.code==='ArrowUp'?5:-5))}
+if(e.code==='Space'){e.preventDefault();if(!cache?.waiting){cue(paused?'play':'pause');execute('pause')}}
 if(e.code==='KeyF'&&!e.repeat)wide();
 if(!e.target.closest('input')&&(e.code==='ArrowRight'||e.code==='ArrowLeft'))jump(e.code==='ArrowRight'?10:-10)};
 window.onkeydown=key;return ()=>window.onkeydown=null});
@@ -380,9 +434,9 @@ const releases=useReleases({invoke,listen:(key,handler)=>win.listen(key,handler)
  canRestart:!cache&&!cleaning&&!busyNet&&(!live||!!paused),onError:error});
 useEffect(()=>{if(panel?.updates)document.querySelector("aside")?.scrollTo?.({top:0,behavior:"instant"})},[panel?.updates]);
 function feedback(e){
- const b=e.target.closest('button:enabled');if(!b||b.matches('.transport button:last-child'))return
+ const b=e.target.closest('button:enabled');if(!b||b.dataset.cue==='fullscreen')return
  if(b.hasAttribute('aria-checked'))cue(b.getAttribute('aria-checked')==='true'?'off':'on')
- else if(b.hasAttribute('aria-expanded'))cue(expanded?'collapse':'expand')
+ else if(b.hasAttribute('aria-expanded'))cue(b.getAttribute('aria-expanded')==='true'?'collapse':'expand')
  else cue(b.dataset.cue||'select')
 }
 const rateText=(value,digits=1)=>value==null||value===''||!Number.isFinite(+value)?'—':(+value).toFixed(digits);
@@ -394,6 +448,7 @@ const telemetry=stats&&live&&<div className="stats">
     [tr("Потери"),(+m.drops||0)+(+m.renderDrops||0)],
     [tr("Синхр."),m.sync==null||m.sync===''?'—':Math.round(+m.sync*1000)+tr(" мс")]
   ].map(([title,v],i)=><div key={title}><small>{title}</small><b>{v}{i<3&&v!=='—'&&<em> FPS</em>}</b></div>)}
+  {active&&<FrameMix output={paused?null:m.fps} generated={m.generatedFps} held={m.heldFps}/>}
   {active&&<div className="vfg-readout">
     <span>{tr("Из них VFG")} <b>{paused?'—':rateText(m.generatedFps)}</b></span>
     <span>{tr("Удержание")} <b>{paused?'—':rateText(m.heldFps)}</b></span>
@@ -405,7 +460,7 @@ const mediaOptions=net?<>{net.sources.length>0&&<button disabled={busyNet} onCli
 const opt=net.choices[k];if(!opt?.names?.length)return null
 return <button key={k} disabled={busyNet||opt.names.length===1} onClick={()=>menu({title:label,value:opt.active,items:opt.names.map(s=>[s,s]),choose:v=>{menu(null);const pick={...net.picks,[k]:v};if(k==='season'){delete pick.episode;delete pick.voice;delete pick.audioLanguage}if(k==='voice')return selectVoice(v);online(net.url,net.q,false,net.provider,pick)}})}>{label} · {k==="voice"?opt.active:localize(opt.active)}<ChevronDown/></button>})}
 <button onClick={()=>tracks('aid')}>{tr("Аудиодорожка")}<ChevronDown/></button><button onClick={linkPanel}><Link2/>{tr("Другая ссылка")}</button>{net.sizes.length>0&&<button disabled={busyNet} onClick={()=>menu({title:tr("Качество видео"),value:net.q,items:[[0,tr("Авто")],...net.sizes.map(h=>[h,h+'p'])],choose:v=>{menu(null);switchQuality(v).catch(e=>error(String(e)))}})}>{busyNet?tr("Открываю…"):tr("Качество · ")+(m?.height?m.height+'p':tr("Авто"))}<ChevronDown/></button>}</>:null
-return <Panel.Provider value={menu}><div className={'shell'+(full?' cinema':'')+(panel?' chooser':'')} onPointerDown={e=>{if(panel&&!e.target.closest('aside,button'))menu(null)}} onClickCapture={feedback} onPointerOver={e=>{if(!e.target.closest('.scrolling')&&e.target.closest('button:enabled')&&!e.target.closest('button').contains(e.relatedTarget)&&performance.now()-hoverAt.current>300){hoverAt.current=performance.now();cue('hover')}}}>
+return <Panel.Provider value={menu}><div className={'shell'+(full?' cinema':'')+(panel?' chooser':'')} onPointerDown={e=>{if(panel&&!e.target.closest('aside,button'))menu(null)}} onClickCapture={feedback} onPointerOver={e=>{if(sound&&e.pointerType==='mouse'&&!e.target.closest('.scrolling')&&e.target.closest('button:enabled')&&(!(e.relatedTarget instanceof Node)||!e.target.closest('button').contains(e.relatedTarget))&&performance.now()-hoverAt.current>300){hoverAt.current=performance.now();cue('hover')}}}>
 <header data-tauri-drag-region=""><img className="player-mark" src="brand.png" alt="" draggable="false" width="42" height="42"/><div aria-label="RTX Video Player"><b>RTX Video</b><small>PLAYER</small></div><span/>
 <Icon className="pv-boosty" label={tr("Поддержать Shalfey-Predskazatel на Boosty")} onClick={()=>invoke('open_boosty').catch(e=>error(String(e)))}>
   <img className="pv-boosty-logo" src="./boosty.svg" alt="" draggable={false}/><span>Boosty</span>
@@ -415,9 +470,9 @@ return <Panel.Provider value={menu}><div className={'shell'+(full?' cinema':'')+
 <Icon className="ru-updates" label={releases.label} data-cue="updates" aria-pressed={!!panel?.updates}
  onClick={()=>menu(panel?.updates?null:{title:releases.title,updates:true})}><UpdateIcon state={releases}/></Icon>
 <Icon label={tr("Открыть ссылку · Ctrl + L")} onClick={linkPanel}><Link2/></Icon><Icon label={tr("Подсветка полей на полном экране · B")} aria-pressed={glow} onClick={()=>light(!glow)}><Palette/></Icon>
-<Icon data-cue="stats" label={tr("Статистика · I")} aria-pressed={stats} onClick={()=>{menu(null);stat(!stats)}}><ChartColumn/></Icon>
+<Icon data-cue={stats?"statsOff":"stats"} label={tr("Статистика · I")} aria-pressed={stats} onClick={()=>{menu(null);stat(!stats)}}><ChartColumn/></Icon>
 <Icon data-cue="keys" label={tr("Горячие клавиши · F1")} onClick={help}><Keyboard/></Icon>
-<Icon data-cue="sound" label={tr("Звуки интерфейса")} onClick={()=>bell(!sound)}>{sound?<Bell/>:<BellOff/>}</Icon>
+<Icon data-cue={sound?"sound":"soundOn"} aria-pressed={sound} label={sound?tr("Выключить звуки"):tr("Включить звуки")} onClick={()=>bell(!sound)}>{sound?<Bell/>:<BellOff/>}</Icon>
 <Icon className="ui-language" label={language==="en"?"Переключить на русский":"Switch to English"} data-cue="theme" onClick={toggleLanguage}>{language==="en"?"RU":"EN"}</Icon>
 <Icon data-cue="theme" label={tr("Сменить тему")}  onClick={()=>theme(!dark)}>{dark?<Sun/>:<Moon/>}</Icon><Icon data-cue="min" label={tr("Свернуть")} onClick={()=>win.minimize()}><Minus/></Icon><Icon data-cue="max" label={tr("Развернуть")} onClick={()=>win.toggleMaximize()}><Maximize/></Icon><Icon label={tr("Закрыть плеер")} onClick={()=>win.close()}><X/></Icon></header>
 <main>
@@ -434,14 +489,14 @@ return <Panel.Provider value={menu}><div className={'shell'+(full?' cinema':'')+
 <div className="times"><span>{clock(drag??recovering?.target??m?.time)}</span>{recovering&&<span role="status">{tr("Подключаюсь к позиции")} {clock(recovering.target)}…</span>}<span>{clock(recovering?.duration||m?.duration)}</span></div>
 <div className="transport">
 <Icon label={tr("Звук")} onClick={()=>execute('mute')}>{m?.mute==='yes'?<VolumeX/>:<Volume2/>}</Icon>
-{full&&<label className="cinema-volume"><input type="range" aria-label={tr("Громкость")} min="0" max="100" style={{'--fill':(+m?.volume||0)+'%'}} value={+m?.volume||0} onChange={e=>execute('volume',e.target.value)}/><output>{Math.round(+m?.volume||0)}%</output></label>}
+{full&&<label className="cinema-volume"><input type="range" aria-label={tr("Громкость")} min="0" max="100" style={{'--fill':volume+'%'}} value={volume} onChange={e=>setVolume(e.target.value)}/><output>{Math.round(volume)}%</output></label>}
 <Icon label={tr("Назад 10 секунд")} onClick={()=>jump(-10)}><ChevronLeft/></Icon>
 <Icon disabled={!!cache?.waiting} className="primary play" data-cue={paused?"play":"pause"} label={m?.ended?tr("Смотреть сначала"):paused?tr("Смотреть"):tr("Пауза")} onClick={()=>execute('pause')}>{paused||!live?<Play/>:<Pause/>}</Icon>
 <Icon label={tr("Вперёд 10 секунд")} onClick={()=>jump(10)}><ChevronRight/></Icon>
 {full&&displaySlider}{full&&net&&<Icon label={tr("Сезон, серия и озвучка")} onClick={()=>menu({title:tr("Серии и дорожки"),media:true})}><ListVideo/></Icon>}{full&&zoomControls}<Icon className="fit-mode" label={cover?tr("Вписать целиком · C"):tr("Заполнить с обрезкой · C")} aria-pressed={cover} onClick={toggleFit}><Crop/>{cover?tr("Заполнить"):zoom===100?tr("Вписать"):zoom+'%'}</Icon>
-<Icon label={full?tr("Выйти из полноэкранного режима"):tr("На весь экран")} onClick={wide}><Maximize/></Icon></div>
-<div className="mix"><input style={{'--fill':(+m?.volume||0)+'%'}} type="range" aria-label={tr("Громкость")} min="0" max="100" value={+m?.volume||0} onChange={e=>execute('volume',e.target.value)}/>
-<output>{Math.round(+m?.volume||0)}%</output>
+<Icon data-cue="fullscreen" label={full?tr("Выйти из полноэкранного режима"):tr("На весь экран")} onClick={wide}><Maximize/></Icon></div>
+<div className="mix"><input style={{'--fill':volume+'%'}} type="range" aria-label={tr("Громкость")} min="0" max="100" value={volume} onChange={e=>setVolume(e.target.value)}/>
+<output>{Math.round(volume)}%</output>
 <Icon label={tr("Аудиодорожка · A")} onClick={()=>tracks('aid')}><AudioLines/>{m?.audio||'–'}<ChevronDown/></Icon>
 <Icon label={tr("Субтитры · S")} onClick={()=>tracks('sid')}><Subtitles/>{m?.sub==='no'?'–':m?.sub||'–'}<ChevronDown/></Icon>
 <Icon label={tr("Скорость · V")} onClick={speed}>{+m?.speed||1}×<ChevronDown/></Icon></div>
@@ -483,17 +538,18 @@ let hintTimer
 function clearHint(){clearTimeout(hintTimer);hint.hidden=true}
 clearHint()
 document.addEventListener('pointerover',e=>{
- const b=e.target.closest('[data-hint]');if(!b||b.contains(e.relatedTarget))return
+ const b=e.target.closest('[data-hint]');if(!b||(e.relatedTarget instanceof Node&&b.contains(e.relatedTarget)))return
  clearHint()
  hintTimer=setTimeout(()=>{
  if(!b.isConnected||!b.matches(':hover'))return
  hint.textContent=b.dataset.hint;hint.hidden=false
  const r=b.getBoundingClientRect()
  hint.style.left=Math.max(8,Math.min(innerWidth-hint.offsetWidth-8,r.left+(r.width-hint.offsetWidth)/2))+'px'
- hint.style.top=(r.top<80?r.bottom+7:r.top-hint.offsetHeight-6)+'px'
+ const above=r.top-hint.offsetHeight-7
+ hint.style.top=Math.max(6,Math.min(innerHeight-hint.offsetHeight-6,above<6?r.bottom+7:above))+"px"
  },500)
 })
-document.addEventListener('pointerout',e=>{if(!e.target.closest('[data-hint]')?.contains(e.relatedTarget))clearHint()})
+document.addEventListener('pointerout',e=>{if(!(e.relatedTarget instanceof Node)||!e.target.closest('[data-hint]')?.contains(e.relatedTarget))clearHint()})
 for(const event of ['pointerdown','keydown','blur','resize','scroll'])window.addEventListener(event,clearHint,true)
 document.oncontextmenu=e=>e.preventDefault();
 createRoot(document.querySelector('#root')).render(<App/>);

@@ -399,6 +399,8 @@ fn run_control(
             "play" => sound::Cue::Start,
             "pause" => sound::Cue::Stop,
             "sound" => sound::Cue::SoundOff,
+            "soundOn" => sound::Cue::SoundOn,
+            "statsOff" => sound::Cue::TelemetryOff,
             "min" => sound::Cue::Minimize,
             "max" => sound::Cue::Maximize,
             _ => sound::Cue::Select,
@@ -854,7 +856,7 @@ let _=w.eval(r#"setTimeout(()=>{document.querySelector('header button').click();
  const center=icon.getBoundingClientRect().left-btn.getBoundingClientRect().left < btn.clientWidth*.4;
  document.querySelector('.transport button:last-child').click();
  setTimeout(()=>{
- const v=document.querySelector('.cinema-volume input');
+ const v=document.querySelector('.cinema-volume:not(.display-light) input');
  if(center && v && v.getBoundingClientRect().width>=45 && v.getBoundingClientRect().bottom<=innerHeight){
  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(v,'37');
  v.dispatchEvent(new Event('input',{bubbles:true}));
