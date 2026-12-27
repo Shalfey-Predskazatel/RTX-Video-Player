@@ -57,6 +57,16 @@ fn details(state: tauri::State<'_, Session>) -> Value {
         "update":state.update.is_some(),"portable":state.update==Some(true),"english":state.english})
 }
 #[tauri::command]
+async fn disk_space(path: String) -> Option<u64> {
+    let dir = PathBuf::from(path.trim());
+    use std::path::{Component, Prefix};
+    if !dir.is_absolute() || !matches!(dir.components().next(),
+        Some(Component::Prefix(p)) if matches!(p.kind(), Prefix::Disk(_))) {
+        return None;
+    }
+    tauri::async_runtime::spawn_blocking(move || os::available(&dir).ok()).await.ok().flatten()
+}
+#[tauri::command]
 async fn choose(window: tauri::WebviewWindow) -> R<Option<PathBuf>> {
     let owner = window.hwnd().msg()?.0 as isize;
     tauri::async_runtime::spawn_blocking(move || os::choose(owner))
@@ -383,7 +393,7 @@ fn start() -> R<()> {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            details, choose, begin, launch, cancel
+            details, disk_space, choose, begin, launch, cancel
         ])
         .build(tauri::generate_context!())
         .msg()?;

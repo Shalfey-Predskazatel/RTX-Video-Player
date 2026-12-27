@@ -57,6 +57,29 @@ function progress(v){
     $('back').disabled=true;$('go').disabled=true;$('close').disabled=true
   }
 }
+let spaceTicket=0,spaceTimer=0,available=null
+function showSpace(){
+  const required=data.size+67108864
+  const low=available!==null && available<required
+  $('space').classList.toggle('low',low)
+  const base=tr('Нужно ','Required ')+gib(required)
+  const detail=available===null?'':low?tr(' · Не хватает ',' · Short by ')+(required-available<1073741824/100?'< '+gib(1073741824/100):gib(required-available)):tr(' · Свободно ',' · Free ')+gib(available)
+  text('space',data.remove?tr('Настройки останутся на компьютере','Your preferences will be kept'):base+detail)
+}
+function inspectSpace(){
+  const ticket=++spaceTicket
+  clearTimeout(spaceTimer)
+  available=null
+  showSpace()
+  const path=$('path').value.trim()
+  if(!t||!path||data.remove)return
+  spaceTimer=setTimeout(async()=>{
+    const bytes=await invoke('disk_space',{path}).catch(()=>null)
+    if(ticket!==spaceTicket||mode!=='ready')return
+    available=Number.isFinite(bytes)&&bytes>=0?bytes:null
+    showSpace()
+  },240)
+}
 function paint(){
   doc.lang=lang
   header()
@@ -72,7 +95,7 @@ function paint(){
   text('second',p?tr('Оригинал и режим с эффектами RTX','Original playback and RTX effects'):tr('Экспорт с очередью и паузой','Batch export with pause and resume'))
   $('firstIcon').innerHTML=icon(p?'player':'screen')
   $('secondIcon').innerHTML=icon(p?'audio':'render')
-  text('space',remove?tr('Настройки останутся на компьютере','Your preferences will be kept'):tr('На диске потребуется ','Disk space needed ')+gib(data.size+67108864))
+  showSpace()
   text('version','v'+data.version)
   text('path-label',tr('Папка приложения','Application folder'))
   text('linkLabel',tr('Ярлык на рабочем столе','Create a desktop shortcut'))
@@ -165,10 +188,10 @@ $('minimize').onclick=()=>w?.minimize()
 $('browse').onclick=async()=>{
   if(!t)return
   play('browse')
-  try{const result=await invoke('choose');if(result){$('path').value=result;$('path').title=result;issue='';paint()}}
+  try{const result=await invoke('choose');if(result){$('path').value=result;$('path').title=result;issue='';paint();inspectSpace()}}
   catch(e){issue=String(e);paint()}
 }
-$('path').oninput=()=>{$('path').title=$('path').value}
+$('path').oninput=()=>{$('path').title=$('path').value;inspectSpace()}
 document.addEventListener('keydown',e=>{if(e.key==='Escape')close();if(e.key==='Enter'&&document.activeElement===$('path'))submit()})
 document.addEventListener('contextmenu',e=>e.preventDefault())
 document.addEventListener('pointermove',e=>{
@@ -192,6 +215,7 @@ async function start(){
   document.querySelectorAll('.brand').forEach(img=>img.src=data.player?'player.png':'screen.png')
   $('path').value=data.path;$('path').title=data.path
   paint()
+  inspectSpace()
   await document.fonts.ready
   await w?.show()
   if(data.update)await submit()
