@@ -32,6 +32,26 @@ static Transition classify(const Image& a, const Image& b, bool skip=true) {
                               reinterpret_cast<const uint8_t*>(b.data()), w,h,skip);
 }
 static void fileTests() {
+    // A close-up of a detailed central patch survives even a large
+    // histogram change. A flash and an unrelated pattern must not.
+    pane::Evidence pair{};
+    pair.samples=120*68;
+    pair.energy=pair.samples*78;
+    pair.before[0]=pair.after[900]=pair.samples;
+    auto col=[](int x,int y){
+        int l=((x*47+y*73)%7)*39;
+        return pane::Evidence::pack(l,l,l/2);
+    };
+    for(int y=0;y<18;y++) for(int x=0;x<32;x++)
+        pair.thumb[y*32+x]=col(x,y)|(col(8+x/2,(9+y)/2)<<16);
+    check(pair.cut() && pair.zoom(),"zoom versus cut");
+    for(auto& c:pair.thumb) c=(c<<16)|(c>>16);
+    check(pair.zoom(),"reverse zoom");
+    for(auto& c:pair.thumb) c|=0xffff0000u;
+    check(!pair.zoom(),"flash must stay a cut");
+    for(unsigned i=0;i<pair.thumb.size();++i)
+        pair.thumb[i]=col(i%32,i/32)|(col((i*71)%23,(i*211)%17)<<16);
+    check(!pair.zoom(),"unrelated pattern");
     const auto a=square(24);
     auto noise=a;
     for(unsigned i=0;i<noise.size();++i)

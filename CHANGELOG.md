@@ -1,3 +1,23 @@
+# RTX Video Player 0.11.0
+
+## English
+
+- Frame generation now accounts for the time between distinct drawings. At 12 drawings per second and a 60 FPS target, it can generate four intermediate frames per moving interval.
+- Fast zooms are checked for matching detail before interpolation is stopped. Still images and hard cuts may intentionally repeat.
+- Live playback and pre-processing now use the same motion analysis. Seeking while paused refreshes the selected frame directly.
+
+For animation, start with automatic duplicate detection, medium quality and a 60 FPS target. On a 180 Hz display, try 90 FPS if the GPU can sustain it. Output FPS includes held frames. Results depend on the scene and GPU.
+
+## Русский
+
+- Генерация учитывает интервал между разными рисунками. При 12 рисунках в секунду и цели 60 FPS программа может добавить четыре промежуточных кадра на каждый переход в движении.
+- При резком приближении или отдалении камеры программа сверяет детали изображения, прежде чем отключить интерполяцию. На стоп-кадрах и монтажных склейках повторы сохраняются.
+- Плеер и предварительная обработка теперь одинаково определяют смену рисунков. При перемотке на паузе плеер сразу показывает выбранный кадр.
+
+Для аниме попробуйте автоматический пропуск повторов, среднее качество и цель 60 FPS. На дисплее 180 Гц можно выбрать 90 FPS, если хватает производительности видеокарты. Счётчик FPS включает повторные показы. Результат зависит от сцены и видеокарты.
+
+---
+
 # RTX Video Player 0.10.0
 
 ## English

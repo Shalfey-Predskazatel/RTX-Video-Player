@@ -1,2 +1,2 @@
-935c88b669d705444200bee807ce75bbe13c323933ff0aa46a126d1d7d8d16c6  RTX-Video-Player-0.10.0-Setup-win-x64.exe
-f75c45207378cec8f6d1a7769f43e11fc627c5a0ff4d18d53e119a02c695c7bb  RTX-Video-Player-0.10.0-Portable-win-x64.zip
+d9fd8c0718ee45de3f55aff70d61f154baea956c1beadd62070feccc23ea1e62  RTX-Video-Player-0.11.0-Setup-win-x64.exe
+4b8f4bb7896d5df139ff145218654507ea4645744ef78033df0df254924b4b45  RTX-Video-Player-0.11.0-Portable-win-x64.zip

@@ -20,6 +20,54 @@ struct Evidence {
     struct Region { unsigned count{}, x{}, y{}; };
     Region brighter{}, darker{};
 
+    // Packed 32 x 18 pair of thumbnails. Only consult it for probable edits.
+    static constexpr int cols=32, rows=18;
+    std::array<unsigned,cols*rows> thumb{};
+    static unsigned pack(int r,int g,int b) {
+        return (r>>3) | ((g>>2)<<5) | ((b>>3)<<11);
+    }
+    bool zoom() const {
+        // A camera push must explain detail in multiple parts of the frame.
+        // Compare both directions, so a pull back works the same way.
+        if (samples<cols*rows) return false;
+        constexpr int n=cols*rows;
+        int original=0;
+        auto error=[](unsigned a,unsigned b) {
+            return 8*std::abs(int(a&31)-int(b&31))+
+                   4*std::abs(int((a>>5)&63)-int((b>>5)&63))+
+                   8*std::abs(int((a>>11)&31)-int((b>>11)&31));
+        };
+        for(auto pair:thumb) original+=error(pair,pair>>16);
+        if(original<3*25*n) return false;
+        int budget=std::min(3*32*n,original*44/100);
+        for(int shift:{0,16}) {
+            int lo=255,hi=0,light=0,light2=0;
+            for(auto pair:thumb) {
+                unsigned c=pair>>(16-shift);
+                int y=((c&31)*2+((c>>5)&63)*2+((c>>11)&31)*2);
+                lo=std::min(lo,y);hi=std::max(hi,y);light+=y;light2+=y*y;
+            }
+            if(hi-lo<48 || int64_t(light2)*n-int64_t(light)*light<144LL*n*n) continue;
+            for(int z=12;z<=22;++z) {
+                int xs[cols],ys[rows];
+                for(int x=0;x<cols;++x) xs[x]=(cols*z+(2*x+1-cols)*10)/(2*z);
+                for(int y=0;y<rows;++y) ys[y]=(rows*z+(2*y+1-rows)*10)/(2*z);
+                for(int v=-2;v<=2;++v) for(int u=-3;u<=3;++u) {
+                    if(xs[0]+u<0 || xs[cols-1]+u>=cols || ys[0]+v<0 || ys[rows-1]+v>=rows) continue;
+                    int sum=0, matched=0;
+                    for(int y=0;y<rows && sum<budget;++y) {
+                        for(int x=0;x<cols;++x) {
+                            int d=error(thumb[(ys[y]+v)*cols+xs[x]+u]>>shift,thumb[y*cols+x]>>(16-shift));
+                            sum+=d; matched+=d<90;
+                        }
+                    }
+                    if(sum<budget && matched>n/2) return true;
+                }
+            }
+        }
+        return false;
+    }
+
     bool oppositeEdges() const {
         if (std::min(brighter.count,darker.count) < std::max(3u,samples/300)
             || brighter.count+darker.count > samples/5) return false;
@@ -63,7 +111,7 @@ struct Evidence {
         return localized || active > std::max(1u,samples/90) || soft > std::max(2u,samples/24);
     }
 };
-static_assert(sizeof(Evidence)==(14+2*Evidence::bins)*sizeof(uint32_t));
+static_assert(sizeof(Evidence)==(14+2*Evidence::bins+Evidence::cols*Evidence::rows)*sizeof(uint32_t));
 
 // Sampling is done on the decoder thread. No GPU readback or full-size
 // intermediate image is needed. Refine possible holds at pixel resolution
@@ -112,7 +160,21 @@ inline Transition classifyRGBA(const unsigned char* previous, const unsigned cha
         }
     }
     if (detail) *detail=e;
-    if (e.cut()) return Transition::Cut;
+    if (e.cut()) {
+        if(w<512 || h<288) return Transition::Cut;
+        for(unsigned y=0;y<18;++y) for(unsigned x=0;x<32;++x) {
+            auto sample=[&](const unsigned char* image) {
+                int r=0,g=0,b=0;
+                for(unsigned j:{1u,3u}) for(unsigned i:{1u,3u}) {
+                    auto p=image+((4*y+j)*h/72)*stride+((4*x+i)*w/128)*4;
+                    r+=p[0];g+=p[1];b+=p[2];
+                }
+                return Evidence::pack(r/4,g/4,b/4);
+            };
+            e.thumb[y*32+x]=sample(previous)|(sample(current)<<16);
+        }
+        if(!e.zoom()) return Transition::Cut;
+    }
     if (!skip || e.moving()) return Transition::Motion;
     // Sparse sampling can hit a single ringing edge many times. A local
     // displacement must be confirmed at full resolution, as in MotionRGB.

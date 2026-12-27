@@ -1,4 +1,4 @@
-RTX Video Player 0.10.0
+RTX Video Player 0.11.0
 
 Click EN in the top bar to switch to English. Click RU to return to Russian. The player remembers your choice.
 

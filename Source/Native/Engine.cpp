@@ -303,8 +303,26 @@ uint colorCell(float3 c){
  int v=clamp(((p.r-y)*183+32896)>>13,0,7);
  return (y>>4)*64+u*8+v;
 }
+uint packThumb(float3 c){
+ uint3 p=(uint3)(saturate(c)*255);
+ return (p.r>>3)|((p.g>>2)<<5)|((p.b>>3)<<11);
+}
 void measureMotion(uint3 pos,uint lane,bool scRGB){
  if(lane<16)tile[lane]=0;
+ // One sample per thumbnail cell; no additional dispatch or readback.
+ if(pos.x<32 && pos.y<18){
+    uint sw,sh; image.GetDimensions(sw,sh);
+    if(sw>=512 && sh>=288){
+       float3 ta=0,tb=0;
+       [unroll] for(uint j=1;j<=3;j+=2) [unroll] for(uint i=1;i<=3;i+=2){
+          int3 at=int3((4*pos.xy+uint2(i,j))*uint2(sw,sh)/uint2(128,72),0);
+          ta+=referenceRGB.Load(at).rgb; tb+=image.Load(at).rgb;
+       }
+       ta*=.25;tb*=.25;
+       if(scRGB){ta=srgb(saturate(ta/max(white,.01)));tb=srgb(saturate(tb/max(white,.01)));}
+       packed[2062+pos.y*32+pos.x]=packThumb(ta)|(packThumb(tb)<<16);
+    }
+ }
  if(!lane){different=0;softTiles=0;mass=0;energy=0;anyChange=0;edgePixels=0;}
  GroupMemoryBarrierWithGroupSync();
  float3 a=referenceRGB.Load(int3(pos.xy,0)).rgb;
@@ -1450,7 +1468,7 @@ public:
         if (motion) memcpy(&evidence,m.pData,sizeof(evidence));
         else evidence.different=*static_cast<UINT*>(m.pData);
         ctx->Unmap(flagCPU.Get(),0);
-        sceneCut = motion && evidence.cut();
+        sceneCut = motion && evidence.cut() && !evidence.zoom();
         bool changed = !skip || sceneCut || (motion ? evidence.moving() : evidence.different!=0);
 #ifdef PANEVANTA_PROFILE
         if(timingLog.is_open()) timingLog << qpc() << ',' << changed << ',' << evidence.energy

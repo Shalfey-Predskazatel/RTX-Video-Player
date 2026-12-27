@@ -2,11 +2,13 @@
 
 # RTX Video Player
 
-[English](README.md) · **Русский** · [0.10.0](CHANGELOG.md) · [Boosty](https://boosty.to/shalfey_predskazatel) · [Другие проекты](https://github.com/Shalfey-Predskazatel?tab=repositories) · [Threads](https://www.threads.com/@shalfey_predskazatel)
+[English](README.md) · **Русский** · [0.11.0](CHANGELOG.md) · [Boosty](https://boosty.to/shalfey_predskazatel) · [Другие проекты](https://github.com/Shalfey-Predskazatel?tab=repositories) · [Threads](https://www.threads.com/@shalfey_predskazatel)
 
 Открывайте файлы и поддерживаемые ссылки через встроенный плеер. Смотрите оригинал или включайте обработку RTX.
 
-**Windows 10 / 11 x64** &nbsp; [Установщик EXE](https://github.com/Shalfey-Predskazatel/RTX-Video-Player/releases/download/v0.10.0/RTX-Video-Player-0.10.0-Setup-win-x64.exe) · [Portable ZIP](https://github.com/Shalfey-Predskazatel/RTX-Video-Player/releases/download/v0.10.0/RTX-Video-Player-0.10.0-Portable-win-x64.zip) · [SHA-256](SHA256SUMS.txt)
+**Windows 10 / 11 x64** &nbsp; [Установщик EXE](https://github.com/Shalfey-Predskazatel/RTX-Video-Player/releases/download/v0.11.0/RTX-Video-Player-0.11.0-Setup-win-x64.exe) · [Portable ZIP](https://github.com/Shalfey-Predskazatel/RTX-Video-Player/releases/download/v0.11.0/RTX-Video-Player-0.11.0-Portable-win-x64.zip) · [SHA-256](SHA256SUMS.txt)
+
+Для аниме попробуйте автоматический пропуск повторов, среднее качество и цель 60 FPS. На дисплее 180 Гц можно выбрать 90 FPS, если хватает производительности видеокарты.
 
 ![RTX Video Player](assets/player.webp)
 
