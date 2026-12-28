@@ -131,3 +131,17 @@ html body .frame-mix button.frame-key {
 .frame-key small {display:grid; padding:2px; border-radius:10px; background:color-mix(in srgb,currentColor 8%,transparent)}
 .frame-key small b {font-weight:600;font-family:inherit;font-size:10px;line-height:16px;text-align:center;border-radius:8px}
 .frame-key small .chosen {background:var(--ink);color:var(--bg,var(--canvas))}
+
+.frame-mix .output-history {padding:4px 3px 1px;font-size:11px;line-height:1.35;color:var(--muted)}
+.output-history>div:first-child {display:flex;justify-content:space-between;align-items:center;gap:4px;flex-wrap:wrap}
+.output-history strong {color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
+.output-bars {display:grid;grid-template-columns:repeat(20,minmax(0,1fr));align-items:end;gap:2px;height:20px;margin-top:5px;border-radius:4px;background:color-mix(in srgb,var(--ink) 5%,transparent)}
+.output-bars i {background:var(--accent);border-radius:3px;min-height:1px}
+.stats:has(.output-history)>.vfg-readout {display:none}
+
+.deck .seek-track {grid-column:1/-1;position:relative;min-width:0}
+.seek-time {position:absolute;z-index:4;bottom:calc(100% + 6px);transform:translateX(-50%);
+  margin-left:0;pointer-events:none;white-space:nowrap;min-width:66px;text-align:center;
+  padding:5px 10px;border-radius:20px;background:color-mix(in srgb,var(--bg) 93%,transparent);
+  color:var(--ink);border:1px solid var(--line);box-shadow:inset 0 1px var(--shine),0 4px 12px var(--shadow);
+  font-size:12px;font-weight:600;font-variant-numeric:tabular-nums;backdrop-filter:blur(14px)}

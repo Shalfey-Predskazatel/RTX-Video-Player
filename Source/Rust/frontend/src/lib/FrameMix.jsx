@@ -1,4 +1,5 @@
 import React from "react";
+import {recordOutput} from "./outputHistory.mjs";
 import {tr} from "./i18n.js";
 
 // Counts refer to successful presents. A generated frame can still resemble
@@ -11,7 +12,37 @@ export function breakdown(output, generated, held) {
   return [total - generated - held, generated, held].map(x => Math.max(0, x / total));
 }
 
-export function FrameMix({output, generated, held}) {
+const observers = new Set();
+export function sampleOutput(output, held) {
+  for (const sample of observers) sample(output, held);
+}
+
+function OutputHistory({output, held}) {
+  const [history, update] = React.useState(() => recordOutput([], performance.now(), output, held));
+  React.useEffect(() => {
+    function sample(rate, repeats) {
+      const now = performance.now();
+      update(prev => recordOutput(prev, now, rate, repeats));
+    }
+    const clear = () => update([]);
+    observers.add(sample);
+    document.addEventListener("visibilitychange", clear);
+    return () => {
+      observers.delete(sample);
+      document.removeEventListener("visibilitychange", clear);
+    };
+  }, []);
+  const peak = Math.max(1, ...history.map(x => x.output));
+  const min = history.length ? Math.min(...history.map(x => x.rate)).toFixed(1) : "—";
+  const end = history[history.length - 1]?.slot;
+  return <div className="output-history">
+    <div>{tr("Без удержаний · 10 с")} <strong>{tr("Мин.")} {min} FPS</strong></div>
+    <div className="output-bars" aria-hidden="true">{history.map(x =>
+      <i key={x.slot} style={{gridColumn:20+x.slot-end,height:(100*x.rate/peak)+"%"}}/>)}</div>
+  </div>;
+}
+
+export function FrameMix({output, generated, held, session}) {
   const [rates, setRates] = React.useState(() => {
     try { return localStorage.getItem("frameMixUnits") === "fps"; }
     catch { return false; }
@@ -35,5 +66,6 @@ export function FrameMix({output, generated, held}) {
       <span key={i}>{name} <strong>{pct ? (rates ? (mix[i]*output).toFixed(1)+" FPS" : pct[i]+"%") : "—"}</strong></span>)}
       <small aria-hidden="true"><b className={!rates ? "chosen" : ""}>%</b><b className={rates ? "chosen" : ""}>FPS</b></small>
     </button>
+    {rates && <OutputHistory key={session} output={output} held={held}/>}
   </div>;
 }

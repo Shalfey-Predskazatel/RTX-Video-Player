@@ -46,6 +46,7 @@ async function start(t,language,savedSkip,savedProfile,gain) {
         return;
       }
       calls.push({action,value});if(action==="volume"&&gain)return gain.set(value);
+      if(action==="seek"&&gain?.onSeek)return gain.onSeek(value);
       if(action==="init")return {path:"C:/Sample/Видео.mkv"};
       if(action==="status")return {name:"Видео.mkv",audio:"2",sub:"3",time:19,duration:98,
         speed:"1.25",volume:gain?.current??"64",width:1920,height:1080,phase:"running",paused:"no",fx:true,
@@ -243,6 +244,7 @@ test("fine seek uses one second and frame mix switches units",async t=>{
   await until(()=>values()[0]==="12.0 FPS");
   assert.deepEqual(values(),["12.0 FPS","46.5 FPS","1.5 FPS"]);
   assert.equal(w.localStorage.frameMixUnits,"fps");
+  assert.match(one(".output-history").textContent,/58.5 FPS/);
   key("KeyI",false);
   await until(()=>!d.querySelector(".frame-key"));
   key("KeyI",false);
@@ -261,5 +263,43 @@ test("minute seek respects editing, modifiers and playback bounds",async t=>{
   assert.deepEqual(seeks(),[]);
   key(d.body,"ArrowRight");
   key(d.body,"ArrowRight");
+  await until(()=>seeks().length===2);
   assert.deepEqual(seeks(),[79,98]);
+});
+
+test("rapid seeking skips superseded positions even when first request fails",async t=>{
+  let rejectFirst;
+  const first=new Promise((_,reject)=>{rejectFirst=reject});
+  const {w,d,calls}=await start(t,"en",undefined,undefined,{onSeek:v=>+v===29?first:undefined});
+  const step=()=>d.body.dispatchEvent(new w.KeyboardEvent("keydown",{code:"ArrowRight",bubbles:true,cancelable:true}));
+  const targets=()=>calls.filter(x=>x.action==="seek").map(x=>+x.value);
+  step();step();step();step();
+  assert.deepEqual(targets(),[29]);
+  rejectFirst(Error("outdated seek error"));
+  await until(()=>targets().length===2);
+  assert.deepEqual(targets(),[29,59]);
+  assert.ok(!d.body.textContent.includes("outdated seek error"));
+});
+
+test("hover time is clamped and never seeks",async t=>{
+  const {w,one,calls}=await start(t,"en");
+  const bar=one("[data-seek]"),tip=one(".seek-time");
+  bar.getBoundingClientRect=()=>({left:50,width:300});
+  for(const [clientX,expected] of [[45,"00:00"],[200,"00:49"],[365,"01:38"]]){
+    bar.dispatchEvent(new w.MouseEvent("pointermove",{bubbles:true,clientX}));
+    assert.equal(tip.textContent,expected);
+    assert.equal(tip.hidden,false);
+  }
+  bar.dispatchEvent(new w.MouseEvent("pointerout",{bubbles:true}));
+  assert.equal(tip.hidden,true);
+  assert.equal(bar.getAttribute("aria-valuetext"),"00:19");
+  assert.ok(!calls.some(x=>x.action==="seek"));
+});
+
+test("opening statistics after playback starts keeps sampling across polls",async t=>{
+  const {one,d}=await start(t,"en");
+  one('[data-cue="stats"]').click();
+  await until(()=>d.querySelector(".frame-key"));
+  one(".frame-key").click();
+  await until(()=>d.querySelectorAll(".output-bars i").length>=2);
 });

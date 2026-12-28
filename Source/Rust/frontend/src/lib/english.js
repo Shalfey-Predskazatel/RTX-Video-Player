@@ -2,6 +2,8 @@
 export const english = {
   "Переключить проценты и FPS": "Switch between percentages and FPS",
   "Состав вывода": "Frame breakdown",
+  "Без удержаний · 10 с": "Excluding holds · 10 s",
+  "Мин.": "Min",
   "Исходные": "Original",
   "Включить звуки": "Enable interface sounds",
   "Выключить звуки": "Disable interface sounds",

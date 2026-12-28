@@ -1,7 +1,7 @@
 import { tr, localize, isEnglish, useUiLanguage } from "../frontend/src/lib/i18n.js";
 import {useGlass} from '../frontend/src/lib/glass.js'
 import {useReleases,UpdateIcon,ReleasePanel} from "../frontend/src/lib/releases.jsx";
-import {FrameMix} from "../frontend/src/lib/FrameMix.jsx";
+import {FrameMix, sampleOutput} from "../frontend/src/lib/FrameMix.jsx";
 import React,{useEffect,useState,useRef} from 'react';
 import {createRoot} from 'react-dom/client';
 import {ClipboardPaste,ListVideo,Play,Pause,Rewind,FastForward,FolderOpen,Maximize,Volume2,VolumeX,Subtitles,AudioLines,Film,Layers,Scan,Sun,Moon,Sparkles,Minus,X,MonitorPlay,SlidersHorizontal,ChevronDown} from 'lucide-react';
@@ -34,6 +34,32 @@ function Choice({label,k,items,settings,set}){
 }
 const keys=[['Ctrl + O','Открыть файл'],['Ctrl + L','Открыть ссылку'],['Пробел','Пауза / продолжить'],['← / →','Перемотать 10 с'],['Shift + ← / →','Перемотать 1 с'],['Ctrl + ← / →','Перемотать 1 мин'],['↑ / ↓','Громкость ±5%'],['M','Отключить звук'],['F','Полный экран'],['C','Вписать / заполнить'],['Z','Масштаб'],['X','Авто под экран'],['+ / −','Масштаб ±10%'],['0','Вписать целиком'],['A','Аудиодорожка'],['S','Субтитры'],['V','Скорость'],['I','Статистика'],['B','Подсветка'],['R','Эффекты RTX'],['F1','Горячие клавиши'],['Esc','Закрыть список / выйти']]
 const speeds=[.5,.75,1,1.25,1.5,1.75,2].map(x=>[x,x+'×'])
+// Keep pointer updates local to the timeline, outside the video layout.
+function Timeline({duration,position,onScrub,onCommit,onStart}){
+ const hint=useRef(null)
+ const hide=()=>{hint.current.hidden=true}
+ function preview(e){
+  const el=e.currentTarget, tip=hint.current
+  if(!duration||el.matches(':disabled'))return hide()
+  const rect=el.getBoundingClientRect()
+  if(rect.width<=15)return hide()
+  const fraction=Math.min(1,Math.max(0,(e.clientX-rect.left-7.5)/(rect.width-15)))
+  const text=clock(Math.round(fraction*duration*10)/10)
+  if(tip.textContent!==text)tip.textContent=text
+  tip.style.left='clamp(44px, '+(7.5+fraction*(rect.width-15))+'px, 100% - 44px)'
+  tip.hidden=false
+ }
+ return <div className="seek-track">
+  <input data-seek="" type="range" min="0" max={duration||1} step=".1" value={position}
+   style={{'--fill':Math.min(100,100*position/(duration||1))+'%'}}
+   aria-label={tr("Позиция")} aria-valuetext={clock(position)}
+   onPointerDown={e=>{onStart();e.currentTarget.setPointerCapture(e.pointerId)}}
+   onInput={e=>onScrub(+e.target.value)} onPointerMove={preview} onPointerLeave={hide} onBlur={hide}
+   onPointerUp={e=>{hide();onCommit(e.target.value)}} onPointerCancel={()=>{hide();onScrub(null)}}
+   onKeyUp={e=>{if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End','PageUp','PageDown'].includes(e.code))onCommit(e.target.value)}}/>
+  <span aria-hidden="true" ref={hint} className="seek-time" hidden/>
+ </div>
+}
 function App(){
 const [language, setLanguage] = useState(() => localStorage.uiLanguage === "en" ? "en" : "ru");
 useUiLanguage(language);
@@ -88,7 +114,7 @@ useEffect(()=>{refreshFiles();const ask=()=>{closeAsk(true);menu({title:tr("Бу
 window.addEventListener('buffer-close',ask);return()=>window.removeEventListener('buffer-close',ask)},[])
 async function purge(mode){
  clean(true);error('')
- try{await cmd(mode);if(mode==='purge'){if(cache){show(null);opened.current=false}await refreshFiles();menu(null)}}catch(e){error(String(e));if(cache)show(null)}finally{clean(false)}
+ try{await cmd(mode);if(mode==='purge'){if(cache){resetSeek();show(null);opened.current=false}await refreshFiles();menu(null)}}catch(e){error(String(e));if(cache)show(null)}finally{clean(false)}
 }
 async function pasteLink(){
  try{
@@ -163,7 +189,7 @@ async function online(url,q=0,change=false,provider='',picks={},resumeAt=null){
  const current=change||resumeAt!==null?await cmd('status'):null
  if(resumeAt!==null&&current?.seeking!=='yes'&&+current?.time>resumeAt+1){recover(null);return}
  if(id!==netSeq.current)return
- watchSeek.current=null;await cmd('online',JSON.stringify({...data,start:resumeAt??(+current?.time||0),paused:current?.paused==='yes'}))
+ resetSeek();await cmd('online',JSON.stringify({...data,start:resumeAt??(+current?.time||0),paused:current?.paused==='yes'}))
  await restoreAudio()
  if(id!==netSeq.current)return
  if(resumeAt!==null)watchSeek.current={target:resumeAt,steps:0,previous:resumeAt,after:performance.now()+24000,retried:true}
@@ -193,13 +219,31 @@ async function online(url,q=0,change=false,provider='',picks={},resumeAt=null){
  setNet({url,subList,audioList,voices,sources,provider:actual,picks,choices:data.choices||{},title:data.title||tr("Онлайн"),sizes:data.sizes||[],height:data.height,q});opened.current=true;pending.current=null;seek(null);menu(null);await poll()
  }catch(e){if(id===netSeq.current){recover(null);error(picks.voice?tr("Не удалось загрузить озвучку «")+picks.voice+'». '+localize(String(e)):String(e))}}finally{if(id===netSeq.current)busyLink(false)}
 }
+const seekBusy=useRef(false),sourceEpoch=useRef(0)
+function resetSeek(){
+ ++sourceEpoch.current; ++seq.current; pending.current=null;watchSeek.current=null;seek(null)
+}
 const commitSeek=async n=>{
  const target=Math.max(0,Math.min(+m.duration||0,+n)),id=++seq.current
  if(busyNet){netSeq.current++;busyLink(false)}recover(null);pending.current={id,target,sent:false};seek(target)
- try{watchSeek.current=null;await cmd(lastStream.current?'online_seek':'seek',target)
- if(lastStream.current&&id===seq.current&&m.paused!=='yes')watchSeek.current={target,steps:0,previous:target,after:performance.now()+7000}
- if(pending.current?.id===id){pending.current.sent=true;pending.current.deadline=performance.now()+3500;await poll()}
- }catch(e){if(id===seq.current){pending.current=null;seek(null);error(String(e))}}
+ watchSeek.current=null
+ if(seekBusy.current)return
+ seekBusy.current=true
+ try{
+  while(pending.current&&!pending.current.sent){
+   const request=pending.current
+   try{
+    await cmd(lastStream.current?'online_seek':'seek',request.target)
+   }catch(e){
+    if(pending.current!==request)continue
+    pending.current=null;seek(null);error(String(e));return
+   }
+   if(pending.current!==request)continue
+   request.sent=true;request.deadline=performance.now()+3500
+   if(lastStream.current)watchSeek.current={target:request.target,steps:0,previous:request.target,after:performance.now()+7000}
+  }
+ }finally{seekBusy.current=false}
+ if(pending.current?.sent)await poll()
 }
 const startCache=async()=>{await execute('buffer_start','',prefs);refreshFiles()}
 const progress=cache&&<div className="buffer-info" role="status">
@@ -339,7 +383,10 @@ if(!testing.current){
 await poll() }catch(e){error(a==='online_sub'?tr("Сайт не отдал субтитры. Выберите другую дорожку или повторите позже."):a==='online_voice'?tr("Не удалось загрузить аудиодорожку. Попробуйте другую."):String(e))}};
 const poll=async()=>{if(working.current)return;working.current=true;try{
 const revision=gain.current.revision, changing=gain.current.writing;
+const epoch=sourceEpoch.current,seekAtStart=seq.current,unconfirmed=pending.current&&!pending.current.sent
 const next=await cmd('status');
+if(epoch!==sourceEpoch.current||seekAtStart!==seq.current||unconfirmed)return
+if(next?.fx&&!document.hidden)sampleOutput(next.paused==='yes'||next.ended||next.seeking==='yes'||pending.current?null:next.fps,next.heldFps)
 if(next&&(changing||revision!==gain.current.revision||gain.current.writing))delete next.volume;
 if(next?.cache){next.name=next.cache.name;next.duration=next.cache.duration;if(next.cache.waiting||next.cache.loading)next.time=next.cache.target}
 const w=watchSeek.current
@@ -372,7 +419,7 @@ async function restoreAudio(){
  if(v!=null&&+v>=0&&+v<=100)await cmd('volume',+v)
  if(speeds.some(([x])=>x===+s))await cmd('speed',+s)
 }
-const open=async p=>{try{const path=p||await invoke('pick');if(path){setZoom(100);setCover(false);restored.current=false;netSeq.current++;busyLink(false);lastStream.current=null;watchSeek.current=null;recover(null);setNet(null);pending.current=null;seek(null);menu(null);opened.current=true;await execute('open',path);await restoreAudio()}}catch(e){error(String(e))}};
+const open=async p=>{try{const path=p||await invoke('pick');if(path){resetSeek();setZoom(100);setCover(false);restored.current=false;netSeq.current++;busyLink(false);lastStream.current=null;watchSeek.current=null;recover(null);setNet(null);pending.current=null;seek(null);menu(null);opened.current=true;await execute('open',path);await restoreAudio()}}catch(e){error(String(e))}};
 useEffect(()=>{document.documentElement.dataset.theme=localStorage.theme=dark?'dark':'light'},[dark]);
 useEffect(()=>{
 cmd('init').then(info=>{if(info?.testing){testing.current=true;light(false);update(defaults)}if(info?.path)open(info.path);if(info?.url)online(info.url)}).catch(e=>error(String(e)));
@@ -453,7 +500,7 @@ const telemetry=stats&&live&&<div className="stats">
     [tr("Потери"),(+m.drops||0)+(+m.renderDrops||0)],
     [tr("Синхр."),m.sync==null||m.sync===''?'—':Math.round(+m.sync*1000)+tr(" мс")]
   ].map(([title,v],i)=><div key={title}><small>{title}</small><b>{v}{i<3&&v!=='—'&&<em> FPS</em>}</b></div>)}
-  {active&&<FrameMix output={paused?null:m.fps} generated={m.generatedFps} held={m.heldFps}/>}
+  {active&&<FrameMix session={sourceEpoch.current+":"+seq.current} output={paused||pending.current?null:m.fps} generated={m.generatedFps} held={m.heldFps}/>}
   {active&&<div className="vfg-readout">
     <span>{tr("Из них VFG")} <b>{paused?'—':rateText(m.generatedFps)}</b></span>
     <span>{tr("Удержание")} <b>{paused?'—':rateText(m.heldFps)}</b></span>
@@ -490,7 +537,9 @@ return <Panel.Provider value={menu}><div className={'shell'+(full?' cinema':'')+
 <small>{live?[m.width&&m.width+' × '+m.height,m.hw&&m.hw!=='no'?m.hw.toUpperCase():'CPU'].filter(Boolean).join('   ·   '):tr("Видео и аудио")}</small></div>
 {!full&&zoomControls}<Icon className="primary" label={tr("Открыть файл · Ctrl + O")} onClick={()=>open()}><FolderOpen/></Icon></div>
 <fieldset disabled={!live}>
-<input style={{'--fill':Math.min(100,100*(drag??recovering?.target??(+m?.time||0))/(recovering?.duration||+m?.duration||1))+'%'}} data-seek="" aria-label={tr("Позиция")} type="range" min="0" max={recovering?.duration||+m?.duration||1} step=".1" value={drag??recovering?.target??(+m?.time||0)} onPointerDown={e=>{pending.current=null;e.currentTarget.setPointerCapture(e.pointerId)}} onInput={e=>seek(+e.target.value)} onPointerUp={e=>{commitSeek(e.target.value)}} onPointerCancel={()=>seek(null)} onKeyUp={e=>{if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End','PageUp','PageDown'].includes(e.code))commitSeek(e.target.value)}}/>
+<Timeline key={sourceEpoch.current} duration={recovering?.duration||+m?.duration||0}
+ position={drag??recovering?.target??(+m?.time||0)} onScrub={seek} onCommit={commitSeek}
+ onStart={()=>{pending.current=null;watchSeek.current=null}}/>
 <div className="times"><span>{clock(drag??recovering?.target??m?.time)}</span>{recovering&&<span role="status">{tr("Подключаюсь к позиции")} {clock(recovering.target)}…</span>}<span>{clock(recovering?.duration||m?.duration)}</span></div>
 <div className="transport">
 <Icon label={tr("Звук")} onClick={()=>execute('mute')}>{m?.mute==='yes'?<VolumeX/>:<Volume2/>}</Icon>
