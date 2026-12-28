@@ -208,7 +208,7 @@ async function start(){
   }else{
     const q=new URLSearchParams(location.search)
     const p=q.has('player'),app=p?'RTX Video Player':'RTX Screen Enhancer'
-    data={app,player:p,remove:q.has('remove'),version:'0.11.1',path:'C:\\Apps\\'+app,size:p?3626319872:3375533000}
+    data={app,player:p,remove:q.has('remove'),version:'0.11.2',path:'C:\\Apps\\'+app,size:p?3626319872:3375533000}
     doc.dataset.theme=q.has('light')?'light':'dark'
     lang=q.has('en')?'en':'ru'
   }

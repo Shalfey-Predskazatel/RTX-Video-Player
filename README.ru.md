@@ -2,15 +2,17 @@
 
 # RTX Video Player
 
-[English](README.md) · **Русский** · [0.11.1](CHANGELOG.md) · [Boosty](https://boosty.to/shalfey_predskazatel) · [Другие проекты](https://github.com/Shalfey-Predskazatel?tab=repositories) · [Threads](https://www.threads.com/@shalfey_predskazatel)
+[English](README.md) · **Русский** · [0.11.2](CHANGELOG.md) · [Boosty](https://boosty.to/shalfey_predskazatel) · [Другие проекты](https://github.com/Shalfey-Predskazatel?tab=repositories) · [Threads](https://www.threads.com/@shalfey_predskazatel)
 
 Открывайте файлы и поддерживаемые ссылки через встроенный плеер. Смотрите оригинал или включайте обработку RTX.
 
-**Windows 10 / 11 x64** &nbsp; [Установщик EXE](https://github.com/Shalfey-Predskazatel/RTX-Video-Player/releases/download/v0.11.1/RTX-Video-Player-0.11.1-Setup-win-x64.exe) · [Portable ZIP](https://github.com/Shalfey-Predskazatel/RTX-Video-Player/releases/download/v0.11.1/RTX-Video-Player-0.11.1-Portable-win-x64.zip) · [SHA-256](SHA256SUMS.txt)
+**Windows 10 / 11 x64** &nbsp; [Установщик EXE](https://github.com/Shalfey-Predskazatel/RTX-Video-Player/releases/download/v0.11.2/RTX-Video-Player-0.11.2-Setup-win-x64.exe) · [Portable ZIP](https://github.com/Shalfey-Predskazatel/RTX-Video-Player/releases/download/v0.11.2/RTX-Video-Player-0.11.2-Portable-win-x64.zip) · [SHA-256](SHA256SUMS.txt)
 
 Для аниме попробуйте автоматический пропуск повторов, среднее качество и цель 60 FPS. На дисплее 180 Гц можно выбрать 90 FPS, если хватает производительности видеокарты.
 
-Нажмите на состав кадров, чтобы переключиться между процентами и FPS. Shift и стрелки влево или вправо перематывают видео на одну секунду. Без Shift шаг остаётся десять секунд. Исправлена обработка горячих клавиш при открытии видео и громкости при быстром перемещении ползунка.
+Во время просмотра с RTX нажмите I и выберите FPS в статистике кадров. График показывает вывод за последние 10 секунд без повторных показов готового кадра. Каждый столбик показывает минимальное измеренное значение за полсекунды. Разные кадры могут выглядеть одинаково.
+
+Наведите курсор на шкалу, чтобы узнать время. Ctrl и стрелки влево или вправо перематывают на минуту, Shift со стрелками на секунду, а стрелки без модификаторов на десять секунд. При быстрой перемотке плеер запоминает последнюю выбранную позицию.
 
 ![RTX Video Player](assets/player.webp)
 

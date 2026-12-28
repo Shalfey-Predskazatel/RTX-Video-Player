@@ -47,7 +47,9 @@ export function FrameMix({output, generated, held, session}) {
     try { return localStorage.getItem("frameMixUnits") === "fps"; }
     catch { return false; }
   });
-  function toggleUnits() {
+  function toggleUnits(event) {
+    const unit = event.target.closest("[data-unit]")?.dataset.unit;
+    if (unit === (rates ? "fps" : "percent")) return;
     setRates(!rates);
     try { localStorage.setItem("frameMixUnits", rates ? "percent" : "fps"); }
     catch { /* Switching still works when storage is disabled. */ }
@@ -64,7 +66,7 @@ export function FrameMix({output, generated, held, session}) {
       <i key={i} style={{width: mix ? mix[i]*100+"%" : "0%"}}/>)}</div>
     <button type="button" className="frame-key" aria-label={tr("Переключить проценты и FPS")} aria-pressed={rates} onClick={toggleUnits}>{names.map((name,i) =>
       <span key={i}>{name} <strong>{pct ? (rates ? (mix[i]*output).toFixed(1)+" FPS" : pct[i]+"%") : "—"}</strong></span>)}
-      <small aria-hidden="true"><b className={!rates ? "chosen" : ""}>%</b><b className={rates ? "chosen" : ""}>FPS</b></small>
+      <small aria-hidden="true"><b data-unit="percent" className={!rates ? "chosen" : ""}>%</b><b data-unit="fps" className={rates ? "chosen" : ""}>FPS</b></small>
     </button>
     {rates && <OutputHistory key={session} output={output} held={held}/>}
   </div>;

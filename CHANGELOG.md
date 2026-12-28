@@ -1,3 +1,17 @@
+# RTX Video Player 0.11.2
+
+## English
+
+- Press I during RTX playback and select FPS in the frame breakdown. The graph shows the last 10 seconds of output excluding held frames. Each bar shows the lowest sampled rate in half a second. Individual frames may still look alike.
+- Hover over the timeline to preview a timestamp. Use Ctrl + Left or Right to seek one minute, Shift for one second or the arrow keys alone for ten seconds. Rapid seeks now keep the most recent target.
+- Setup checks free space when you change the destination folder and shows how much more space is needed.
+
+## Русский
+
+- Во время просмотра с RTX нажмите I и выберите FPS в статистике кадров. График показывает вывод за последние 10 секунд без повторных показов готового кадра. Каждый столбик показывает минимальное измеренное значение за полсекунды. Разные кадры могут выглядеть одинаково.
+- Наведите курсор на шкалу, чтобы узнать время. Ctrl и стрелки влево или вправо перематывают на минуту, Shift со стрелками на секунду, а стрелки без модификаторов на десять секунд. При быстрой перемотке плеер запоминает последнюю выбранную позицию.
+- При смене папки установщик проверяет свободное место и показывает, сколько ещё нужно освободить.
+
 # RTX Video Player 0.11.1
 
 ## English

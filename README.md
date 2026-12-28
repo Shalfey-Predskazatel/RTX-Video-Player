@@ -2,15 +2,17 @@
 
 # RTX Video Player
 
-**English** · [Русский](README.ru.md) · [0.11.1](CHANGELOG.md) · [Boosty](https://boosty.to/shalfey_predskazatel) · [More projects](https://github.com/Shalfey-Predskazatel?tab=repositories) · [Threads](https://www.threads.com/@shalfey_predskazatel)
+**English** · [Русский](README.ru.md) · [0.11.2](CHANGELOG.md) · [Boosty](https://boosty.to/shalfey_predskazatel) · [More projects](https://github.com/Shalfey-Predskazatel?tab=repositories) · [Threads](https://www.threads.com/@shalfey_predskazatel)
 
 Play local videos and supported links in one window. Watch the original video or enable RTX processing.
 
-**Windows 10 / 11 x64** &nbsp; [Setup EXE](https://github.com/Shalfey-Predskazatel/RTX-Video-Player/releases/download/v0.11.1/RTX-Video-Player-0.11.1-Setup-win-x64.exe) · [Portable ZIP](https://github.com/Shalfey-Predskazatel/RTX-Video-Player/releases/download/v0.11.1/RTX-Video-Player-0.11.1-Portable-win-x64.zip) · [SHA-256](SHA256SUMS.txt)
+**Windows 10 / 11 x64** &nbsp; [Setup EXE](https://github.com/Shalfey-Predskazatel/RTX-Video-Player/releases/download/v0.11.2/RTX-Video-Player-0.11.2-Setup-win-x64.exe) · [Portable ZIP](https://github.com/Shalfey-Predskazatel/RTX-Video-Player/releases/download/v0.11.2/RTX-Video-Player-0.11.2-Portable-win-x64.zip) · [SHA-256](SHA256SUMS.txt)
 
 For animation, start with automatic duplicate detection, medium quality and a 60 FPS target. On a 180 Hz display, try 90 FPS if the GPU can sustain it.
 
-Click the frame breakdown to switch between percentages and FPS. Shift + Left or Right seeks one second. The arrow keys alone still seek ten seconds. Fixed keyboard shortcuts immediately after opening a video and volume changes during fast dragging.
+Press I during RTX playback and select FPS in the frame breakdown. The graph shows the last 10 seconds of output excluding held frames. Each bar shows the lowest sampled rate in half a second. Individual frames may still look alike.
+
+Hover over the timeline to preview a timestamp. Use Ctrl + Left or Right to seek one minute, Shift for one second or the arrow keys alone for ten seconds. Rapid seeks now keep the most recent target.
 
 ![RTX Video Player](assets/player-en.webp)
 

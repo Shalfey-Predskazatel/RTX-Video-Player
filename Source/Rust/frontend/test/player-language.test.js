@@ -243,6 +243,7 @@ test("fine seek uses one second and frame mix switches units",async t=>{
   one(".frame-key").click();
   await until(()=>values()[0]==="12.0 FPS");
   assert.deepEqual(values(),["12.0 FPS","46.5 FPS","1.5 FPS"]);
+  one('[data-unit="fps"]').click();
   assert.equal(w.localStorage.frameMixUnits,"fps");
   assert.match(one(".output-history").textContent,/58.5 FPS/);
   key("KeyI",false);
