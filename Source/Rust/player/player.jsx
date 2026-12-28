@@ -35,18 +35,18 @@ function Choice({label,k,items,settings,set}){
 const keys=[['Ctrl + O','Открыть файл'],['Ctrl + L','Открыть ссылку'],['Пробел','Пауза / продолжить'],['← / →','Перемотать 10 с'],['Shift + ← / →','Перемотать 1 с'],['Ctrl + ← / →','Перемотать 1 мин'],['↑ / ↓','Громкость ±5%'],['M','Отключить звук'],['F','Полный экран'],['C','Вписать / заполнить'],['Z','Масштаб'],['X','Авто под экран'],['+ / −','Масштаб ±10%'],['0','Вписать целиком'],['A','Аудиодорожка'],['S','Субтитры'],['V','Скорость'],['I','Статистика'],['B','Подсветка'],['R','Эффекты RTX'],['F1','Горячие клавиши'],['Esc','Закрыть список / выйти']]
 const speeds=[.5,.75,1,1.25,1.5,1.75,2].map(x=>[x,x+'×'])
 // Keep pointer updates local to the timeline, outside the video layout.
-function Timeline({duration,position,onScrub,onCommit,onStart}){
+function Timeline({duration,position,reconnecting,onScrub,onCommit,onStart}){
  const hint=useRef(null)
  const hide=()=>{hint.current.hidden=true}
  function preview(e){
   const el=e.currentTarget, tip=hint.current
-  if(!duration||el.matches(':disabled'))return hide()
+  if(reconnecting||!duration||el.matches(':disabled'))return hide()
   const rect=el.getBoundingClientRect()
   if(rect.width<=15)return hide()
   const fraction=Math.min(1,Math.max(0,(e.clientX-rect.left-7.5)/(rect.width-15)))
   const text=clock(Math.round(fraction*duration*10)/10)
   if(tip.textContent!==text)tip.textContent=text
-  tip.style.left='clamp(44px, '+(7.5+fraction*(rect.width-15))+'px, 100% - 44px)'
+  tip.style.left='clamp(94px, '+(7.5+fraction*(rect.width-15))+'px, 100% - 94px)'
   tip.hidden=false
  }
  return <div className="seek-track">
@@ -57,7 +57,7 @@ function Timeline({duration,position,onScrub,onCommit,onStart}){
    onInput={e=>onScrub(+e.target.value)} onPointerMove={preview} onPointerLeave={hide} onBlur={hide}
    onPointerUp={e=>{hide();onCommit(e.target.value)}} onPointerCancel={()=>{hide();onScrub(null)}}
    onKeyUp={e=>{if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End','PageUp','PageDown'].includes(e.code))onCommit(e.target.value)}}/>
-  <span aria-hidden="true" ref={hint} className="seek-time" hidden/>
+  <span aria-hidden="true" ref={hint} className="seek-time" style={{display:reconnecting?"none":undefined}} hidden/>
  </div>
 }
 function App(){
@@ -537,7 +537,7 @@ return <Panel.Provider value={menu}><div className={'shell'+(full?' cinema':'')+
 <small>{live?[m.width&&m.width+' × '+m.height,m.hw&&m.hw!=='no'?m.hw.toUpperCase():'CPU'].filter(Boolean).join('   ·   '):tr("Видео и аудио")}</small></div>
 {!full&&zoomControls}<Icon className="primary" label={tr("Открыть файл · Ctrl + O")} onClick={()=>open()}><FolderOpen/></Icon></div>
 <fieldset disabled={!live}>
-<Timeline key={sourceEpoch.current} duration={recovering?.duration||+m?.duration||0}
+<Timeline key={sourceEpoch.current} duration={recovering?.duration||+m?.duration||0} reconnecting={!!recovering}
  position={drag??recovering?.target??(+m?.time||0)} onScrub={seek} onCommit={commitSeek}
  onStart={()=>{pending.current=null;watchSeek.current=null}}/>
 <div className="times"><span>{clock(drag??recovering?.target??m?.time)}</span>{recovering&&<span role="status">{tr("Подключаюсь к позиции")} {clock(recovering.target)}…</span>}<span>{clock(recovering?.duration||m?.duration)}</span></div>
